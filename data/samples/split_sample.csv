@@ -1,0 +1,6 @@
+text,label,split
+Enaku romba pidikum,Positive,train
+Enakku romba pidikkum,Positive,test
+எனக்கு ரொம்ப பிடிக்கும்,Negative,test
+I love this movie,Positive,train
+I hate this movie,Negative,test

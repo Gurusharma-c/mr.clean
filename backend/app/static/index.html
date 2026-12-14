@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr.clean</title>
+<style>
+:root{--bg:#eef1f5;--panel:#fff;--ink:#1d2433;--mute:#5d6678;--line:#d5dbe5;--accent:#1f6f8b;--warn:#b4570a;--bad:#b3261e;--ok:#2e7d4f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#141922;--panel:#1d2430;--ink:#e6eaf2;--mute:#9aa4b8;--line:#33405a;--accent:#5fb4d1;--warn:#e08f45;--bad:#f07b72;--ok:#6cc08b;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI","Noto Sans Tamil","Nirmala UI",sans-serif}
+header{padding:20px 24px 4px}header h1{margin:0;font-size:26px;letter-spacing:-.02em}header p{margin:2px 0 0;color:var(--mute)}
+main{max-width:1100px;margin:0 auto;padding:12px 24px 60px;display:grid;gap:16px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px}
+h2{margin:0 0 10px;font-size:17px}
+label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+input,select,button{font:inherit;color:inherit}
+input,select{padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
+button{padding:8px 14px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.hidden{display:none}
+.msg{margin-top:10px;color:var(--mute)}.msg.err{color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.stat{border-left:4px solid var(--line);padding:4px 10px}.stat b{display:block;font-size:22px}.stat span{color:var(--mute);font-size:13px}
+.stat.hot{border-color:var(--bad)}.stat.warm{border-color:var(--warn)}
+.bar{display:grid;grid-template-columns:130px 1fr 90px;gap:8px;align-items:center;margin:4px 0;font-size:14px}
+.bar i{display:block;height:10px;background:var(--accent);border-radius:2px}
+ul.act{margin:8px 0 0;padding-left:20px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{background:transparent;color:var(--ink);border-color:var(--line)}
+.tabs button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.t{min-width:260px;white-space:pre-wrap;word-break:break-word}
+tr.k-leak td:first-child{box-shadow:inset 4px 0 var(--bad)}tr.k-dup td:first-child{box-shadow:inset 4px 0 var(--warn)}
+tr.k-conf td:first-child{box-shadow:inset 4px 0 #8a4fb3}tr.k-sim td:first-child{box-shadow:inset 4px 0 var(--accent)}
+.rel{font-size:13px;color:var(--mute)}.rel div{padding:2px 0}
+.pager{display:flex;gap:10px;align-items:center;margin-top:10px}
+a.dl{display:inline-block;margin:4px 10px 4px 0;color:var(--accent)}
+</style>
+</head>
+<body>
+<header><h1>Mr.clean</h1><p>Find duplicates, label conflicts and train-test leakage in Tamil, English and Tanglish text. You decide what changes.</p></header>
+<main>
+<section id="up"><h2>1. Upload a dataset</h2>
+<div class="row">
+<label>File (CSV, TSV, JSON, JSONL, XLSX)<input type="file" id="file"></label>
+<label>Text column<input id="text" value="text" size="10"></label>
+<label>Label column<input id="label" value="label" size="10"></label>
+<label>Split column (optional)<input id="split" size="10"></label>
+<label><span><input type="checkbox" id="minhash"> MinHash (large files)</span></label>
+<label><span><input type="checkbox" id="semantic"> Semantic matching</span></label>
+<button id="go">Analyse</button></div>
+<div class="row" style="margin-top:12px"><label>Or open an earlier dataset by id<input id="oldid" size="34"></label><button class="ghost" id="open">Open</button></div>
+<div id="upmsg" class="msg" role="status"></div></section>
+<section id="dash" class="hidden"><h2>2. Dataset health</h2><div id="stats" class="stats"></div><div id="bars" style="margin-top:14px"></div><ul id="acts" class="act"></ul></section>
+<section id="rev" class="hidden"><h2>3. Review flagged rows</h2>
+<div class="tabs" id="tabs"></div>
+<div class="row"><label>Search text<input id="q" size="24"></label>
+<label>Test split name<input id="testname" value="test" size="8"></label>
+<button class="ghost" id="bulk" title="Marks rows in a leakage group whose split is not the test split">Remove train-side leakage rows</button></div>
+<div class="msg" id="count"></div><div class="msg" id="bulkmsg" role="status"></div>
+<div class="scroll"><table><thead><tr><th>Row</th><th>Issue</th><th>Text</th><th>Label</th><th>Split</th><th>Decision</th></tr></thead><tbody id="body"></tbody></table></div>
+<div class="pager"><button class="ghost" id="prev">Previous</button><span id="pg"></span><button class="ghost" id="next">Next</button></div></section>
+<section id="exp" class="hidden"><h2>4. Apply decisions and download</h2>
+<div class="row"><button id="apply">Apply my decisions</button><span id="decn" class="msg"></span></div>
+<div id="amsg" class="msg" role="status"></div><div id="links"></div></section>
+<section id="more" class="hidden"><h2>5. More tools</h2>
+<div class="row"><a class="dl" href="#" id="orig">Original dataset (unchanged)</a>
+<button class="ghost" id="lf">Download leak-free dataset</button>
+<button class="ghost" id="imp">Run impact check</button></div>
+<div id="lmsg" class="msg" role="status"></div>
+<div class="msg">The leak-free dataset and impact check use the test split name from the review section.</div>
+<div id="imsg" class="msg" role="status"></div>
+<div class="row" style="margin-top:12px"><label>Compare with an older version (its dataset id)<input id="cmp" size="34"></label><button class="ghost" id="cmpgo">Compare</button></div>
+<div id="cmsg" class="msg" role="status"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let id="",lines=[],byRow={},splits={},decisions={},view=[],page=0,tab="review",busy=false;const PER=100;
+function clearResults(){["dash","rev","exp","more"].forEach(x=>$(x).classList.add("hidden"));
+$("links").innerHTML="";$("q").value="";["upmsg","bulkmsg","amsg","imsg","lmsg","cmsg"].forEach(x=>say(x,""));
+lines=[];byRow={};splits={};decisions={};view=[];page=0;tab="review"}
+function setBusy(value){busy=value;$("go").disabled=value;$("open").disabled=value}
+function parseCSV(t){const out=[];let r=[],f="",q=false;
+for(let i=0;i<t.length;i++){const c=t[i];
+if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+else if(c=='"')q=true;else if(c==","){r.push(f);f=""}
+else if(c=="\n"){r.push(f);out.push(r);r=[];f=""}
+else if(c=="\r"&&t[i+1]=="\n"){}else f+=c}
+if(f!==""||r.length){r.push(f);out.push(r)}return out}
+const quote=s=>'"'+String(s).replace(/"/g,'""')+'"';
+const kind=i=>i.startsWith("train-test")?"leak":i.startsWith("exact")?"dup":i.includes("label conflict")?"conf":i.startsWith("similar")?"sim":i.startsWith("missing")?"miss":"fmt";
+const TABS=[["review","Needs review"],["leak","Leakage"],["dup","Duplicates"],["conf","Label conflicts"],["sim","Similar"],["miss","Missing"],["fmt","Formatting"]];
+function say(el,t,err){$(el).textContent=t;$(el).className="msg"+(err?" err":"")}
+async function api(path,opt){const r=await fetch(path,opt);if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail||m}catch(e){}throw new Error(m)}return r}
+$("go").onclick=async()=>{if(busy)return;const f=$("file").files[0];if(!f)return say("upmsg","Choose a file first.",1);
+const fd=new FormData();fd.append("file",f);
+const qs=new URLSearchParams({text:$("text").value,label:$("label").value,split:$("split").value,minhash:$("minhash").checked,semantic:$("semantic").checked});
+clearResults();id="";setBusy(true);try{say("upmsg","Uploading…");const r=await api("/datasets?"+qs,{method:"POST",body:fd});id=(await r.json()).id;await wait()}
+catch(e){clearResults();say("upmsg",e.message,1)}finally{setBusy(false)}};
+$("open").onclick=async()=>{if(busy)return;const next=$("oldid").value.trim();if(!next)return;clearResults();id=next;setBusy(true);try{await wait()}finally{setBusy(false)}};
+async function wait(){try{for(;;){const s=await (await api(`/datasets/${id}/status`)).json();
+if(s.status=="done")break;if(s.status=="failed")throw new Error("Analysis failed: "+s.error);
+say("upmsg","Analysing… ("+s.status+")");await new Promise(r=>setTimeout(r,1500))}
+say("upmsg","Done. Dataset id: "+id);await load()}catch(e){clearResults();say("upmsg",e.message,1)}}
+async function load(){const h=await (await api(`/datasets/${id}/health`)).json();dash(h);tools();
+const txt=await (await api(`/datasets/${id}/files/issues_report.csv`)).text();
+const rows=parseCSV(txt);lines=rows.slice(1).filter(r=>r.length>=5).map(r=>({row:+r[0],issue:r[1],rel:r[2].split(" ").filter(Boolean).map(Number),text:r[3],label:r[4],kind:kind(r[1])}));
+byRow={};lines.forEach(l=>{byRow[l.row]??=l});
+splits=await (await api(`/datasets/${id}/splits`)).json();
+try{decisions=JSON.parse(localStorage.getItem("mrclean-"+id)||"{}")}catch(e){decisions={}}
+["dash","rev","exp","more"].forEach(x=>$(x).classList.remove("hidden"));tab="review";page=0;draw()}
+function tools(){$("orig").href=`/datasets/${id}/files/original_dataset.csv`;
+const t=()=>encodeURIComponent($("testname").value);
+$("lf").onclick=async()=>{if($("lf").disabled)return;const datasetId=id;const button=$("lf");button.disabled=true;say("lmsg","Preparing leak-free dataset…");try{const r=await api(`/datasets/${datasetId}/leak_free_dataset.csv?test=`+t());
+const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download="leak_free_dataset.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);if(id===datasetId)say("lmsg","Download started.")}catch(e){if(id===datasetId)say("lmsg",e.message,1)}finally{button.disabled=false}};
+$("imp").onclick=async()=>{if($("imp").disabled)return;const datasetId=id;const button=$("imp");button.disabled=true;say("imsg","Training two small models. This can take a minute…");try{
+const r=await (await api(`/datasets/${datasetId}/impact?test=`+t())).json();const f=(n,x)=>`${n}: ${x.train_rows} train rows, accuracy ${x.accuracy}, macro F1 ${x.macro_f1}`;
+if(id===datasetId)say("imsg",f("Original",r.original)+"  |  "+f("Cleaned",r.cleaned))}catch(e){if(id===datasetId)say("imsg",e.message,1)}finally{button.disabled=false}};
+$("cmpgo").onclick=async()=>{if($("cmpgo").disabled)return;const datasetId=id,button=$("cmpgo");button.disabled=true;try{const r=await (await api(`/compare?old=${encodeURIComponent($("cmp").value.trim())}&new=${datasetId}`)).json();
+if(id===datasetId)say("cmsg",`Added ${r.added.count}, removed ${r.removed.count}, relabelled ${r.relabelled.count} texts since the older version.`)}catch(e){if(id===datasetId)say("cmsg",e.message,1)}finally{button.disabled=false}}}
+function dash(h){const p=x=>x?`${x.rows} rows (${x.percent}%)`:"not checked";
+$("stats").innerHTML=[["Records",h.total_records,""],["Exact duplicates",p(h.exact_duplicates),"warm"],["Similar candidates",p(h.similar_candidates),"warm"],
+["Possible leakage",p(h.possible_leakage),h.possible_leakage&&h.possible_leakage.rows?"hot":""],["Label conflicts",p(h.label_conflicts),"hot"],["Missing cells",h.missing_cells,""]]
+.map(([a,b,c])=>`<div class="stat ${c}"><b>${esc(b)}</b><span>${a}</span></div>`).join("");
+const mx=Math.max(...Object.values(h.class_balance).map(v=>v.count));
+$("bars").innerHTML="<b>Label balance</b>"+Object.entries(h.class_balance).map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${100*v.count/mx}%"></i><span>${v.count} (${v.percent}%)</span></div>`).join("")
++"<br><b>Script mix</b> "+Object.entries(h.script_distribution).map(([k,v])=>`${esc(k)}: ${v}`).join(", ");
+$("acts").innerHTML=h.recommended_actions.map(a=>`<li>${esc(a)}</li>`).join("")}
+function draw(){$("tabs").innerHTML=TABS.map(([k,n])=>`<button aria-pressed="${k==tab}" data-k="${k}">${n}</button>`).join("");
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{tab=b.dataset.k;page=0;draw()});
+const q=$("q").value.toLowerCase();
+view=lines.filter(l=>(tab=="review"?l.kind!="fmt":l.kind==tab)&&(!q||l.text.toLowerCase().includes(q)));
+const pages=Math.max(1,Math.ceil(view.length/PER));page=Math.min(page,pages-1);
+$("count").textContent=`${view.length} flagged lines in this view`;$("pg").textContent=`Page ${page+1} of ${pages}`;
+$("prev").disabled=page==0;$("next").disabled=page>=pages-1;
+$("body").innerHTML=view.slice(page*PER,(page+1)*PER).map((l,n)=>{const d=decisions[l.row]||{action:"",label:""};
+const rel=l.rel.length?`<details class="rel"><summary>${l.rel.length} related rows</summary>${l.rel.slice(0,12).map(r=>`<div>${r} [${esc(splits[r]||"")}] ${esc((byRow[r]||{}).text||"")}</div>`).join("")}</details>`:"";
+return `<tr class="k-${l.kind}"><td>${l.row}</td><td>${esc(l.issue)}</td><td class="t">${esc(l.text)}${rel}<div><button class="ghost" data-x="${l.row}" data-i="${esc(l.issue)}">Explain (LLM)</button> <span class="rel"></span></div></td><td>${esc(l.label)}</td><td>${esc(splits[l.row]||"")}</td>
+<td><select data-r="${l.row}" aria-label="Decision for row ${l.row}"><option value="">undecided</option>${["keep","remove","relabel"].map(a=>`<option ${d.action==a?"selected":""}>${a}</option>`).join("")}</select>
+<input data-l="${l.row}" placeholder="new label" size="9" value="${esc(d.label)}" class="${d.action=="relabel"?"":"hidden"}"></td></tr>`}).join("");
+document.querySelectorAll("select[data-r]").forEach(s=>s.onchange=()=>{set(s.dataset.r,s.value,(decisions[s.dataset.r]||{}).label||"");draw()});
+document.querySelectorAll("button[data-x]").forEach(b=>b.onclick=async()=>{const o=b.nextElementSibling;o.textContent="Asking…";
+try{const r=await api(`/datasets/${id}/rows/${b.dataset.x}/explain?`+new URLSearchParams({issue:b.dataset.i}),{method:"POST"});o.textContent=(await r.json()).explanation}catch(e){o.textContent=e.message}});
+document.querySelectorAll("input[data-l]").forEach(i=>i.onchange=()=>set(i.dataset.l,"relabel",i.value));count()}
+function set(row,action,label){if(action)decisions[row]={action,label};else delete decisions[row];
+try{localStorage.setItem("mrclean-"+id,JSON.stringify(decisions))}catch(e){}count()}
+function count(){$("decn").textContent=Object.keys(decisions).length+" rows decided"}
+$("q").oninput=()=>{page=0;draw()};$("prev").onclick=()=>{page--;draw()};$("next").onclick=()=>{page++;draw()};
+$("bulk").onclick=()=>{const t=$("testname").value.trim().toLowerCase();let n=0;
+lines.filter(l=>l.kind=="leak"&&(splits[l.row]||"").trim().toLowerCase()!=t).forEach(l=>{if(!decisions[l.row]){decisions[l.row]={action:"remove",label:""};n++}});
+set("0","");say("bulkmsg",n+" train-side rows marked remove. Check them before applying.");draw()};
+$("apply").onclick=async()=>{if($("apply").disabled)return;const datasetId=id,button=$("apply");const rows=Object.entries(decisions).filter(([r])=>byRow[r]);if(!rows.length)return say("amsg","Choose an action for at least one row.",1);button.disabled=true;
+const head="row,issue,related_rows,text,label,action,new_label";
+const body=rows.map(([r,d])=>{const l=byRow[r];return [r,l.issue,l.rel.join(" "),l.text,l.label,d.action,d.label].map(quote).join(",")});
+const fd=new FormData();fd.append("file",new Blob([[head,...body].join("\r\n")+"\r\n"],{type:"text/csv"}),"decisions.csv");
+try{await api(`/datasets/${datasetId}/decisions`,{method:"POST",body:fd});if(id===datasetId){say("amsg",rows.length+" decisions applied. Your original file is unchanged.");
+$("links").innerHTML=["cleaned_dataset.csv","audit_log.json","issues_report.csv","quality_report.pdf"].map(n=>`<a class="dl" href="/datasets/${datasetId}/files/${n}">${n}</a>`).join("")}}catch(e){if(id===datasetId)say("amsg",e.message,1)}finally{button.disabled=false}};
+</script>
+</body>
+</html>
