@@ -1,6 +1,8 @@
 import csv
 import tempfile
 import unittest
+from unittest.mock import patch
+from zipfile import BadZipFile
 from pathlib import Path
 
 from reportlab.platypus import SimpleDocTemplate
@@ -66,6 +68,38 @@ class TestCsvBoundaries(unittest.TestCase):
 
 
 class TestTabularConversions(unittest.TestCase):
+    def test_non_zip_xlsx_is_a_format_error_without_changing_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / "bad.xlsx", Path(tmp) / "out.csv"
+            source.write_bytes(b"not a zip archive")
+            target.write_bytes(b"previous output")
+            with self.assertRaisesRegex(ValueError, "Invalid XLSX archive") as error:
+                to_csv(source, target)
+            self.assertIsInstance(error.exception.__cause__, BadZipFile)
+            self.assertEqual(source.read_bytes(), b"not a zip archive")
+            self.assertEqual(target.read_bytes(), b"previous output")
+
+    def test_unexpected_xlsx_programming_error_is_not_hidden(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / "bad.xlsx", Path(tmp) / "out.csv"
+            source.write_bytes(b"not a zip archive")
+            with patch("openpyxl.load_workbook", side_effect=RuntimeError("unexpected bug")):
+                with self.assertRaisesRegex(RuntimeError, "unexpected bug"):
+                    to_csv(source, target)
+            self.assertFalse(target.exists())
+
+    def test_lazy_xlsx_archive_failure_closes_workbook(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        book = SimpleNamespace(active=SimpleNamespace(iter_rows=Mock(side_effect=BadZipFile("CRC failure"))),
+                               close=Mock())
+        with tempfile.TemporaryDirectory() as tmp, patch("openpyxl.load_workbook", return_value=book):
+            target = Path(tmp) / "out.csv"
+            with self.assertRaisesRegex(ValueError, "Invalid XLSX archive: CRC failure"):
+                to_csv(Path(tmp) / "bad.xlsx", target)
+            book.close.assert_called_once()
+            self.assertFalse(target.exists())
+
     def test_tsv_json_and_jsonl_conversion(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

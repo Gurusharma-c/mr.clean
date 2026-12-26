@@ -2,24 +2,24 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 
-from .preprocessing import normalize
+from .preprocessing import cell_text, is_missing, normalize
 
 # Row numbers are 1-based data rows (the header is not counted).
 
 
-def exact_duplicates(rows, text_col):
+def exact_duplicates(rows, text_col, normalized=None):
     groups = defaultdict(list)
-    for number, row in enumerate(rows, 1):
-        key = normalize(row[text_col])
+    keys = normalized if normalized is not None else (normalize(row[text_col]) for row in rows)
+    for number, key in enumerate(keys, 1):
         if key:
             groups[key].append(number)
     return [numbers for numbers in groups.values() if len(numbers) > 1]
 
 
-def label_conflicts(rows, text_col, label_col):
+def label_conflicts(rows, text_col, label_col, normalized=None):
     seen = defaultdict(list)
     for number, row in enumerate(rows, 1):
-        key = normalize(row[text_col])
+        key = normalized[number - 1] if normalized is not None else normalize(row[text_col])
         label = normalize(row[label_col])
         if key and label:
             seen[key].append((number, label))
@@ -30,14 +30,14 @@ def missing_values(rows, columns):
     return [(number, col)
             for number, row in enumerate(rows, 1)
             for col in columns
-            if not (row[col] or "").strip()]
+            if is_missing(row.get(col))]
 
 
 def formatting_issues(rows, text_col):
     found = []
     for number, row in enumerate(rows, 1):
-        text = row[text_col] or ""
-        if not text.strip():
+        text = cell_text(row.get(text_col))
+        if is_missing(row.get(text_col)):
             continue
         problems = []
         if text != text.strip():

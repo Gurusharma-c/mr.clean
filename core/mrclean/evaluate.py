@@ -12,9 +12,19 @@ def mrclean(a, b, keep_long=False):
     return bool(groups) or any(not p["negation_warning"] and not p["number_warning"] for p in pairs)
 
 
+def exact(a, b):
+    a, b = normalize(a), normalize(b)
+    return bool(a and b and a == b)
+
+
+def edit(a, b):
+    a, b = normalize(a), normalize(b)
+    return bool(a and b and edit_similarity(a, b) >= 0.85)
+
+
 METHODS = {
-    "exact": lambda a, b: normalize(a) == normalize(b),
-    "edit distance": lambda a, b: edit_similarity(normalize(a), normalize(b)) >= 0.85,
+    "exact": exact,
+    "edit distance": edit,
     "mrclean": mrclean,
     "long vowels": lambda a, b: mrclean(a, b, keep_long=True),
 }

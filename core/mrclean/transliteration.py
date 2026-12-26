@@ -22,8 +22,8 @@ def romanize(text):
     return "".join(out)
 
 
-def match_key(text, keep_long=False):
-    s = romanize(normalize(text))
+def match_key(text, keep_long=False, *, normalized=False):
+    s = romanize(text if normalized else normalize(text))
     for old, new in (("zh", "l"), ("th", "t"), ("dh", "t"), ("ch", "s"), ("sh", "s")):
         s = s.replace(old, new)
     s = s.translate(str.maketrans("dbg", "tpk")).replace("nkk", "nk")

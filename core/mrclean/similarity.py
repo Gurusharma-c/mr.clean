@@ -1,9 +1,11 @@
 import math
 import re
+from time import perf_counter
 from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
 
 from .minhash import LSHIndex
-from .preprocessing import normalize
+from .preprocessing import cell_text, normalize
 from .transliteration import match_key
 
 NEGATIONS = {"not", "no", "never", "illa", "illai", "ila", "ilai", "alla", "இல்லை", "இல்ல", "அல்ல"}
@@ -50,6 +52,19 @@ def _max_edit_distance(max_length, threshold):
 
 
 def _banded_edit_distance(a, b, max_distance):
+    # Equal ends do not contribute to edit distance, including for lyric variants.
+    start = 0
+    while start < min(len(a), len(b)) and a[start] == b[start]:
+        start += 1
+    a, b = a[start:], b[start:]
+    end = 0
+    while end < min(len(a), len(b)) and a[-end - 1] == b[-end - 1]:
+        end += 1
+    if end:
+        a, b = a[:-end], b[:-end]
+    if not a or not b:
+        distance = max(len(a), len(b))
+        return distance if distance <= max_distance else None
     n, m = len(a), len(b)
     if abs(n - m) > max_distance:
         return None
@@ -76,40 +91,8 @@ def _banded_edit_distance(a, b, max_distance):
 
 
 def _character_distance_lower_bound(a_chars, b_chars):
-    i = j = difference = 0
-    while i < len(a_chars) or j < len(b_chars):
-        if i == len(a_chars):
-            char = b_chars[j]
-            start = j
-            while j < len(b_chars) and b_chars[j] == char:
-                j += 1
-            difference += j - start
-        elif j == len(b_chars):
-            char = a_chars[i]
-            start = i
-            while i < len(a_chars) and a_chars[i] == char:
-                i += 1
-            difference += i - start
-        elif a_chars[i] == b_chars[j]:
-            char = a_chars[i]
-            start_i, start_j = i, j
-            while i < len(a_chars) and a_chars[i] == char:
-                i += 1
-            while j < len(b_chars) and b_chars[j] == char:
-                j += 1
-            difference += abs((i - start_i) - (j - start_j))
-        elif a_chars[i] < b_chars[j]:
-            char = a_chars[i]
-            start = i
-            while i < len(a_chars) and a_chars[i] == char:
-                i += 1
-            difference += i - start
-        else:
-            char = b_chars[j]
-            start = j
-            while j < len(b_chars) and b_chars[j] == char:
-                j += 1
-            difference += j - start
+    a_chars, b_chars = Counter(a_chars), Counter(b_chars)
+    difference = sum(abs(a_chars[c] - b_chars[c]) for c in a_chars.keys() | b_chars.keys())
     return (difference + 1) // 2
 
 
@@ -124,9 +107,9 @@ def _bounded_edit_similarity(a, b, threshold, a_chars=None, b_chars=None):
         return None
 
     if a_chars is None:
-        a_chars = "".join(sorted(a))
+        a_chars = Counter(a)
     if b_chars is None:
-        b_chars = "".join(sorted(b))
+        b_chars = Counter(b)
     if _character_distance_lower_bound(a_chars, b_chars) > max_distance:
         return None
 
@@ -142,52 +125,118 @@ def trigrams(key):
     return {padded[i:i + 3] for i in range(len(padded) - 2)}
 
 
-def has_negation(text):
-    return bool(NEGATIONS & set(normalize(text).replace(".", " ").replace(",", " ").split()))
+def _qgram_distance_lower_bound(a, b, a_total=None, b_total=None):
+    overlap = sum(min(n, b.get(gram, 0)) for gram, n in a.items())
+    largest = max(sum(a.values()) if a_total is None else a_total,
+                  sum(b.values()) if b_total is None else b_total)
+    return (largest - overlap + 2) // 3
 
 
-def numbers(text):
-    return sorted(re.findall(r"\d+(?:[.,]\d+)?", normalize(text)))
+def has_negation(text, *, normalized=False):
+    text = text if normalized else normalize(text)
+    return bool(NEGATIONS & set(text.replace(".", " ").replace(",", " ").split()))
+
+
+def numbers(text, *, normalized=False):
+    # Keep signs, leading-dot decimals and exponents. Commas are accepted only
+    # as unambiguous groups of three; other comma formats remain review-only.
+    signs = str.maketrans({"−": "-", "﹣": "-", "－": "-", "＋": "+",
+                          "‒": "-", "–": "-", "—": "-"})
+    tokens = re.findall(r"[+\-]?\s*(?:\d+(?:[.,]\d+)*|[.,]\d+)(?:[eE][+\-]?\d+)?",
+                        (text if normalized else normalize(text)).translate(signs))
+    values = []
+    for token in tokens:
+        token = re.sub(r"\s+", "", token)
+        if "," in token:
+            if re.fullmatch(r"[+\-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?:[eE][+\-]?\d+)?", token):
+                token = token.replace(",", "")
+            else:
+                values.append("ambiguous:" + token)
+                continue
+        try:
+            value = Decimal(token)
+            if value.is_zero():
+                values.append("0")
+                continue
+            sign, digits, exponent = value.as_tuple()
+            digits = list(digits)
+            while digits[-1] == 0:
+                digits.pop()
+                exponent += 1
+            # No float rounding, context rounding, or expansion of huge exponents.
+            values.append(("-" if sign else "") + "".join(map(str, digits)) + "e" + str(exponent))
+        except InvalidOperation:
+            values.append("ambiguous:" + token)
+    # Reordered values can change meaning (for example, a reversed range).
+    return values
 
 
 def is_tamil(text):
-    return any("\u0b80" <= c <= "\u0bff" for c in text)
+    return any("\u0b80" <= c <= "\u0bff" for c in cell_text(text))
 
 
-def find_matches(rows, text_col, threshold=0.85, max_posting=500, keep_long=False, use_minhash=False):
+def find_matches(rows, text_col, threshold=0.85, max_posting=None, keep_long=False, use_minhash=False,
+                 normalized=None, progress=None):
+    """Return review candidates; only explicit MinHash/posting caps approximate recall."""
     lsh = LSHIndex() if use_minhash else None
-    """Returns (pairs, groups, stats). Every match is a candidate for human review."""
+    started = perf_counter()
     index, pairs, compared = defaultdict(list), [], 0
-    keys = [match_key(r[text_col], keep_long) for r in rows]
-    character_counts = ["".join(sorted(key)) for key in keys]
-    negations = [has_negation(row[text_col]) for row in rows]
-    number_values = [tuple(numbers(row[text_col])) for row in rows]
+    texts = normalized if normalized is not None else [normalize(r[text_col]) for r in rows]
+    keys = [match_key(text, keep_long, normalized=True) for text in texts]
+    character_counts = [Counter(key) for key in keys]
+    gram_counts = []
+    for key in keys:
+        padded = f"  {key} "
+        gram_counts.append(Counter(padded[i:i + 3] for i in range(len(padded) - 2)))
+    gram_totals = [sum(counts.values()) for counts in gram_counts]
+    negations = [has_negation(text, normalized=True) for text in texts]
+    number_values = [tuple(numbers(text, normalized=True)) for text in texts]
+    prep_seconds = perf_counter() - started
+    candidate_seconds = edit_seconds = minhash_seconds = 0.0
+    edit_comparisons = qgram_rejections = 0
     leader = list(range(len(rows)))  # each text joins the group of ONE leader, so chains cannot form
     unique = {}  # normalized text -> first row index
     for i, row in enumerate(rows):
-        text, key = normalize(row[text_col]), keys[i]
+        text, key = texts[i], keys[i]
         if not key:
             continue
         if text in unique:
             leader[i] = leader[unique[text]]
             continue
         unique[text] = i
-        grams = trigrams(key)
+        candidate_started = perf_counter()
+        grams = gram_counts[i].keys()
         if lsh:
+            minhash_started = perf_counter()
             shared = dict.fromkeys(lsh.query_and_add(grams, i), len(grams))
+            minhash_seconds += perf_counter() - minhash_started
+        elif max_posting is None and (not math.isfinite(threshold) or threshold <= 2 / 3):
+            # Below this threshold a true match need not share any trigram.
+            shared = dict.fromkeys((j for j in unique.values() if j != i), len(grams))
         else:
-            shared = Counter(j for g in grams if len(index[g]) <= max_posting for j in index[g])
+            shared = Counter(j for g in grams if max_posting is None or len(index[g]) <= max_posting for j in index[g])
+        candidate_seconds += perf_counter() - candidate_started
         best, best_score = i, 0.0
         scores = {}
         for j, count in shared.items():
-            if count < 0.3 * len(grams):
+            if max_posting is not None and count < 0.3 * len(grams):
                 continue
             # lengths too different to ever reach the threshold
-            if min(len(key), len(keys[j])) < threshold * max(len(key), len(keys[j])):
+            limit = _max_edit_distance(max(len(key), len(keys[j])), threshold)
+            if abs(len(key) - len(keys[j])) > limit:
                 continue
             compared += 1
+            # One edit destroys at most three trigrams. Multiplicity makes this
+            # a necessary condition, unlike a heuristic percentage of shared grams.
+            if math.isfinite(threshold):
+                if _qgram_distance_lower_bound(gram_counts[i], gram_counts[j], gram_totals[i], gram_totals[j]) > limit:
+                    qgram_rejections += 1
+                    continue
+            edit_comparisons += 1
+            edit_started = perf_counter()
             score = _bounded_edit_similarity(
                 key, keys[j], threshold, character_counts[i], character_counts[j])
+            edit_seconds += perf_counter() - edit_started
             if score is None:
                 continue
             scores[j] = score
@@ -206,8 +255,11 @@ def find_matches(rows, text_col, threshold=0.85, max_posting=500, keep_long=Fals
                 continue
             top = leader[j]
             if top not in scores:
+                edit_comparisons += 1
+                edit_started = perf_counter()
                 scores[top] = _bounded_edit_similarity(
                     key, keys[top], threshold, character_counts[i], character_counts[top])
+                edit_seconds += perf_counter() - edit_started
             to_leader = score if top == j else scores[top]
             if to_leader is not None and to_leader >= threshold \
                     and negations[i] == negations[top] \
@@ -216,11 +268,16 @@ def find_matches(rows, text_col, threshold=0.85, max_posting=500, keep_long=Fals
         leader[i] = best
         for g in grams:
             index[g].append(i)
+        if progress and (i + 1) % 50 == 0:
+            progress(f"Comparing similar records ({i + 1}/{len(rows)})")
     members = defaultdict(list)
     for i, key in enumerate(keys):
         if key:
             members[leader[i]].append(i + 1)
     groups = [g for g in members.values() if len(g) > 1]
     n = len(unique)
-    stats = {"unique_texts": n, "comparisons": compared, "all_pairs": n * (n - 1) // 2}
+    stats = {"unique_texts": n, "comparisons": compared, "all_pairs": n * (n - 1) // 2,
+             "edit_comparisons": edit_comparisons, "qgram_rejections": qgram_rejections,
+             "timings": {"text_keys": prep_seconds, "candidate_generation": candidate_seconds,
+                         "minhash": minhash_seconds, "edit_distance": edit_seconds}}
     return pairs, groups, stats

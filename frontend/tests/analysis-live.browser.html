@@ -1,0 +1,189 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mr.clean real HTTP verification</title>
+<div id="root"></div>
+<script type="module">
+import React, { StrictMode, Profiler } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "/src/App.tsx";
+import { parseCSV, applyDatasetDecisions } from "/src/services/api.ts";
+
+// Every fetch is forwarded to the real Vite proxy and isolated FastAPI server.
+const transport = window.fetch.bind(window);
+const http = JSON.parse(sessionStorage.getItem("live-http-evidence") || "[]");
+const statusEvents = JSON.parse(sessionStorage.getItem("live-status-events") || "[]");
+const nativeFetch = async (path, init) => {
+  const start = performance.now();
+  const response = await transport(path, init);
+  if (String(path).startsWith("/datasets") || String(path).startsWith("/api/ai")) {
+    http.push({ method: init?.method || "GET", path: String(path), status: response.status,
+      headerLatencyMs: performance.now() - start });
+    sessionStorage.setItem("live-http-evidence", JSON.stringify(http));
+  }
+  return response;
+};
+const results = [], measurements = [];
+const assert = (value, message) => { if (!value) throw new Error(message); };
+const sleep = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+let renderMs = 0, observedDoneAt = 0, lastBackendElapsed = 0, completedAt = 0, statusLatency = [];
+window.fetch = async (path, init) => {
+  const start = performance.now();
+  const response = await nativeFetch(path, init);
+  if (String(path).endsWith("/status")) {
+    statusLatency.push(performance.now() - start);
+    const status = await response.clone().json();
+    statusEvents.push({ datasetId: String(path).split("/")[2], status: status.status, progress: status.progress });
+    sessionStorage.setItem("live-status-events", JSON.stringify(statusEvents));
+    sessionStorage.setItem("live-last-status", status.status);
+    if (status.status === "done") {
+      observedDoneAt = performance.now(); lastBackendElapsed = status.progress.elapsed_seconds;
+      completedAt = status.progress.completed_at;
+    }
+  }
+  if (String(path).startsWith("/datasets?") && init?.method === "POST") {
+    const accepted = await response.clone().json();
+    statusEvents.push({ datasetId: accepted.id, status: accepted.status });
+    sessionStorage.setItem("live-status-events", JSON.stringify(statusEvents));
+    sessionStorage.setItem("live-upload-count", String(Number(sessionStorage.getItem("live-upload-count") || 0) + 1));
+  }
+  return response;
+};
+history.replaceState(null, "", location.pathname + "#workspace");
+const root = createRoot(document.querySelector("#root"));
+root.render(React.createElement(StrictMode, null, React.createElement(Profiler,
+  { id: "App", onRender: (_id, _phase, duration) => { renderMs += duration; } }, React.createElement(App))));
+const text = () => document.querySelector("#root").textContent;
+const button = (label) => [...document.querySelectorAll("button")].find((element) => element.textContent.trim() === label || element.getAttribute("aria-label") === label);
+async function until(predicate, message, timeout = 60_000) {
+  const start = performance.now();
+  while (performance.now() - start < timeout) { if (predicate()) return; await sleep(); }
+  throw new Error(message + ": " + text().slice(-1000));
+}
+function change(element, value) {
+  const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+}
+async function upload(minhash) {
+  await until(() => document.querySelector('input[type="file"]'), "workspace missing");
+  const bytes = await (await nativeFetch("/__test_dataset")).arrayBuffer();
+  const input = document.querySelector('input[type="file"]');
+  Object.defineProperty(input, "files", { configurable: true, value: [new File([bytes], "tamengl.csv")] });
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await until(() => text().includes("Columns loaded.") && document.querySelectorAll("select")[0]?.options.length === 8, "actual columns missing");
+  change(document.querySelectorAll("select")[0], "Tanglishlyrics");
+  change(document.querySelectorAll("select")[1], "Mood");
+  const checkbox = document.querySelectorAll('input[type="checkbox"]')[0];
+  if (checkbox.checked !== minhash) checkbox.click();
+  await until(() => button("Analyze Dataset") && !button("Analyze Dataset").disabled, "Analyze disabled");
+  button("Analyze Dataset").click();
+}
+async function inspect(minhash) {
+  await until(() => text().includes("Analysis complete."), "automatic dashboard update failed");
+  const completionToDomMs = performance.now() - observedDoneAt;
+  const backendToDomMs = Date.now() - completedAt * 1000;
+  const selected = JSON.parse(sessionStorage.getItem("mrclean-active-dataset"));
+  const base = "/datasets/" + selected.id;
+  const health = await (await nativeFetch(base + "/health")).json();
+  const analysis = await (await nativeFetch(base + "/analysis")).json();
+  assert(health.total_records === 597 && health.missing_cells === 43, "real missing metrics wrong");
+  assert(health.exact_duplicates.rows === 2 && health.duplicate_groups === 1, "false duplicates remain");
+  assert(health.label_conflicts.rows === 0 && analysis.label_conflicts.length === 0, "false label conflicts remain");
+  assert(health.missing_text_records === 21 && Object.values(health.script_distribution).reduce((a, b) => a + b, 0) === 576, "script/missing text mismatch");
+  assert(health.possible_leakage === null && text().includes("Not Evaluated"), "split incorrectly evaluated");
+  assert(completionToDomMs < 2000, "dashboard lagged after observing backend completion");
+  if (!minhash) assert(!http.some((request) => request.path.startsWith("/api/ai") && request.method === "POST"), "AI blocked analysis completion");
+  const aiStart = http.length;
+  button("Generate AI Summary").click();
+  await until(() => text().includes("Rule-based guidance"), "real aggregate AI fallback missing");
+  assert(text().includes("597") && text().includes("Not Evaluated"), "AI lost authoritative evidence");
+  const classCard = document.querySelector('[data-finding="class_balance"]');
+  classCard.open = true;
+  assert(classCard.innerText.includes("49.4:1") && classCard.innerText.includes("247") && classCard.innerText.includes("scared"), "class-specific visible evidence missing");
+  const similarCard = document.querySelector('[data-finding="similar"]'); similarCard.open = true;
+  assert(similarCard.innerText.includes("No additional near-duplicate pairs were detected.") && text().includes("Semantic similarity: Not evaluated"), "similarity interpretation wrong");
+  assert(!document.querySelector('[data-finding="label_conflicts"] > summary').innerText.includes("High"), "zero conflicts shown as active high severity");
+  const language = document.querySelector('select[aria-label="Explanation language"]');
+  change(language, "Tamil");
+  await until(() => text().includes("தரவுத்தொகுப்பு வழிகாட்டுதல்"), "real Tamil fallback missing");
+  const report = await nativeFetch(base + "/ai-report?language=Tamil");
+  assert(report.ok && (await report.arrayBuffer()).byteLength > 1000, "AI PDF unavailable");
+  change(language, "Tanglish");
+  await until(() => text().includes("Dataset vazhikaattal"), "real Tanglish fallback missing");
+  for (const category of ["duplicates", "similar", "missing_values", "leakage", "label_conflicts", "class_balance", "formatting", "multilingual"]) {
+    const response = await nativeFetch("/api/ai/explain", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataset_id: selected.id, issue_type: category, language: "English" }) });
+    assert(response.status === 200, "real issue explanation failed: " + category);
+    const insight = await response.json();
+    assert(insight.source === "rule_based" && insight.verified_metrics.total_records === health.total_records, "incorrect source or total");
+    const finding = insight.verified_metrics.findings[category];
+    if (category === "duplicates") assert(finding.affected_records === health.exact_duplicates.rows, "duplicate evidence mismatch");
+    if (category === "missing_values") assert(finding.missing_cells === health.missing_cells, "missing evidence mismatch");
+    if (category === "leakage") assert(finding.evaluated === false && finding.affected_records === null, "leakage falsely evaluated");
+    if (category === "label_conflicts") assert(finding.affected_records === health.label_conflicts.rows, "false label conflicts");
+    if (category === "formatting") assert(finding.affected_records === health.formatting_rows, "formatting evidence mismatch");
+  }
+  assert(!http.slice(aiStart).some((request) => request.path === "/datasets"), "AI language switch reran DSA");
+  button("Close AI Insights").click();
+  const original = parseCSV(await (await nativeFetch("/__test_dataset")).text());
+  const decisions = await (await nativeFetch(base + "/files/issues_report.csv")).blob();
+  assert((await nativeFetch(base + "/files/quality_report.pdf")).ok, "PDF unavailable");
+  const snapshots = [];
+  for (let version = 0; version < 2; version++) {
+    const form = new FormData(); form.append("file", decisions, "decisions.csv");
+    const response = await nativeFetch(base + "/decisions", { method: "POST", body: form,
+      headers: { "Idempotency-Key": crypto.randomUUID() } });
+    assert(response.ok, "real export failed: " + await response.clone().text());
+    const id = (await response.json()).export_id;
+    const csv = await (await nativeFetch(base + "/exports/" + id + "/cleaned_dataset.csv")).text();
+    const audit = await (await nativeFetch(base + "/exports/" + id + "/audit_log.json")).text();
+    assert(JSON.stringify(parseCSV(csv)) === JSON.stringify(original), "export changed original field values");
+    snapshots.push({ id, csv, audit });
+  }
+  const issueRows = parseCSV(await decisions.text()).slice(1).filter((row) => row.length >= 5);
+  const byRow = Object.fromEntries(issueRows.map((row) => [Number(row[0]), {
+    row: Number(row[0]), issue: row[1], rel: row[2].split(" ").filter(Boolean).map(Number), text: row[3], label: row[4],
+  }]));
+  const removed = analysis.exact_duplicates[0].at(-1);
+  let cleanId;
+  const decisionCount = await applyDatasetDecisions(selected.id, { [removed]: { action: "remove", label: "" } }, byRow,
+    { requestId: crypto.randomUUID(), onResult: (response) => { cleanId = response.export_id; } });
+  assert(decisionCount === 1 && cleanId, "production decision handler did not export the chosen removal");
+  const cleaned = await (await nativeFetch(base + "/exports/" + cleanId + "/cleaned_dataset.csv")).text();
+  assert(JSON.stringify(parseCSV(cleaned)) === JSON.stringify(original.filter((_, index) => index !== removed)), "clean export removed or changed the wrong records");
+  const cleanAudit = await (await nativeFetch(base + "/exports/" + cleanId + "/audit_log.json")).json();
+  assert(cleanAudit.decisions.length === 1 && cleanAudit.decisions[0].row === removed && cleanAudit.decisions[0].action === "remove", "audit does not match the cleaned CSV");
+  assert(snapshots[0].id !== snapshots[1].id, "exports reused immutable version ID");
+  for (const snapshot of snapshots) {
+    assert(await (await nativeFetch(base + "/exports/" + snapshot.id + "/cleaned_dataset.csv")).text() === snapshot.csv, "historical CSV changed");
+    assert(await (await nativeFetch(base + "/exports/" + snapshot.id + "/audit_log.json")).text() === snapshot.audit, "historical audit changed");
+  }
+  measurements.push({ minhash, backendSeconds: lastBackendElapsed, completionToDomMs, backendToDomMs, renderMs,
+    maxStatusLatencyMs: Math.max(...statusLatency), health, similarity: analysis.similarity_stats });
+}
+try {
+  if (!sessionStorage.getItem("live-refreshed")) {
+    sessionStorage.removeItem("mrclean-active-dataset");
+    sessionStorage.setItem("live-upload-count", "0");
+    await upload(false);
+    await until(() => sessionStorage.getItem("mrclean-active-dataset") && statusLatency.length > 0, "upload ID not accepted");
+    assert(["queued", "running"].includes(sessionStorage.getItem("live-last-status")), "job completed before refresh scenario");
+    sessionStorage.setItem("live-refreshed", "yes");
+    location.reload();
+  } else {
+    await inspect(false);
+    assert(Number(sessionStorage.getItem("live-upload-count")) === 1, "refresh resubmitted analysis");
+    results.push({ name: "real dataset, refresh recovery, dashboard, reports and immutable exports", passed: true });
+    await upload(true);
+    await inspect(true);
+    assert(Number(sessionStorage.getItem("live-upload-count")) === 2, "unexpected duplicate submissions");
+    results.push({ name: "real dataset with explicit MinHash and preserved exported records", passed: true });
+    root.unmount();
+    await nativeFetch("/__analysis_results", { method: "POST", body: JSON.stringify({ passed: 2, failed: 0, results, measurements, http, statusEvents }) });
+  }
+} catch (error) {
+  results.push({ name: "real HTTP workflow", passed: false, error: error.stack });
+  await nativeFetch("/__analysis_results", { method: "POST", body: JSON.stringify({ passed: results.filter((r) => r.passed).length, failed: 1, results, measurements, http, statusEvents }) });
+}
+</script>

@@ -1,0 +1,201 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AI Insights production component regressions</title>
+<div id="root"></div><pre id="test-results">RUNNING</pre>
+<script type="module">
+import React, { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { AIInsights } from "/src/components/dashboard/AIInsights.tsx";
+import { AI_PROMPT_VERSION, AI_SCHEMA_VERSION } from "/src/services/api.ts";
+import "/src/index.css";
+// Actual mounted component and API service; provider/HTTP fixtures are mocked, not live Gemini.
+const nativeFetch = window.fetch.bind(window), results = [], calls = [];
+const sleep = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+const assert = (v, m) => { if (!v) throw new Error(m); };
+const text = () => document.querySelector("#root").textContent;
+const button = (label) => [...document.querySelectorAll("button")].find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
+async function until(check, message) { for (let i = 0; i < 300; i++) { if (check()) return; await sleep(); } throw new Error(message + ": " + text()); }
+let root, responder, copied, previewResponse;
+Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s) => { copied = s; } } });
+const idA = "a".repeat(32), idB = "b".repeat(32);
+function reply(body, source = "gemini", summary = "Review matching text before making changes.") {
+  const line = body.language === "Tamil" ? "மனித ஆய்வுக்குப் பின் சரிபாருங்கள்." : body.language === "Tanglish" ? "Human review-kku piragu verify pannunga." : "Review the verified evidence; possible causes need confirmation.";
+  const result = { dataset_id: body.dataset_id, issue_type: body.issue_type || "summary", language: body.language,
+    prompt_version: AI_PROMPT_VERSION, schema_version: AI_SCHEMA_VERSION,
+    source, model: source === "gemini" ? "gemini-test" : null, cached: false,
+    notice: source === "rule_based" ? "Gemini is currently unavailable. Showing rule-based guidance." : null,
+    error_category: source === "rule_based" ? "quota_or_rate_limit" : null,
+    explanation: { title: "Dataset insight", summary, ...Object.fromEntries([
+      "why_it_happened", "evidence_explanation", "dataset_impact", "machine_learning_impact", "corrective_actions", "preventive_measures", "verification_steps",
+    ].map((key) => [key, [line]])) },
+    issue_explanations: [],
+    finding_details: [{ issue_type: "duplicates", title: "Exact duplicates", status: "detected", severity: "medium",
+      affected_records: 2, percentage: 33.33, method: "Comparison of normalized text hashes", facts: [],
+      limitations: ["Not Evaluated: no split column selected."], columns: [], classes: [], metrics: { groups: 1 } }],
+    verified_metrics: { total_records: 6, leakage_evaluated: false, findings: { duplicates: { affected_records: 2, method: "normalized_text_hash", severity: "medium" } } },
+  };
+  if (result.issue_type === "summary") result.issue_explanations = [{ issue_type: "duplicates", explanation: { ...result.explanation, summary: "Duplicate-specific review guidance." } }];
+  return result;
+}
+function contextReply(body) {
+  const r = reply(body);
+  const base = r.finding_details[0];
+  r.finding_details.push({ ...base, issue_type: "similar", title: "Similarity review", status: "information", metrics: { near_pairs: 0 },
+    facts: ["The similarity results contain the existing exact duplicate group. No additional near-duplicate pairs were detected."], limitations: ["Semantic similarity: Not evaluated"] });
+  r.finding_details.push({ ...base, issue_type: "label_conflicts", title: "Label conflicts", status: "clear", severity: "high", affected_records: 0, percentage: 0 });
+  r.finding_details.push({ ...base, issue_type: "class_balance", title: "Class balance", status: "detected", classes: [{ name: "Happy", count: 4, alias: "CLASS_A" }, { name: "Scared", count: 1, alias: "CLASS_B" }], metrics: { imbalance_ratio: 4 } });
+  r.issue_explanations.push({ issue_type: "class_balance", explanation: { ...r.explanation, summary: "Class-specific guidance about minority-class recall." } });
+  r.explanation.why_it_happened = ["", "-", "  ", "Repeated imports may explain the duplicate group."];
+  return r;
+}
+window.fetch = async (url, options) => {
+  assert(String(url).startsWith("/api/ai/"), "Unexpected request " + url);
+  if (String(url) === "/api/ai/status") return new Response(JSON.stringify({ enabled: true, configured: true, provider: "gemini", model: previewResponse?.model || "gemini-test", connectivity: "not_verified" }));
+  const body = JSON.parse(options.body); calls.push({ url, body, signal: options.signal });
+  const response = await responder(body);
+  return response instanceof Response ? response : new Response(JSON.stringify(response), { headers: { "Content-Type": "application/json" } });
+};
+async function mount(datasetId = idA, category = "duplicates", revision = "one") {
+  root?.unmount(); root = createRoot(document.querySelector("#root"));
+  flushSync(() => root.render(React.createElement(StrictMode, null, React.createElement(AIInsights, { datasetId, category, revision }))));
+  await until(() => button(category === "summary" ? "Generate AI Summary" : "Explain with AI"), "button missing");
+}
+function rerender(datasetId, revision = "one") { flushSync(() => root.render(React.createElement(StrictMode, null, React.createElement(AIInsights, { datasetId, category: "duplicates", revision })))); }
+async function test(name, fn) { try { await fn(); results.push({ name, passed: true }); } catch (e) { results.push({ name, passed: false, error: e.stack }); } }
+
+const preview = new URLSearchParams(location.search).has("preview");
+if (preview) {
+  if (new URLSearchParams(location.search).has("recorded")) previewResponse = await (await nativeFetch("/__recorded_ai")).json();
+  responder = async (body) => previewResponse || contextReply(body);
+  await mount(previewResponse?.dataset_id || idA, "summary"); button("Generate AI Summary").click();
+  await until(() => text().includes("Generated by Gemini"), "preview missing");
+  window.__aiPreviewReady = true;
+} else {
+
+await test("No automatic provider call; duplicate clicks submit once; panel-only loading", async () => {
+  calls.length = 0;
+  let finish; responder = (body) => new Promise((resolve) => { finish = () => resolve(reply(body)); });
+  await mount(); assert(calls.length === 0, "automatic request");
+  const start = button("Explain with AI"); start.click(); start.click();
+  await until(() => text().includes("Generating explanation"), "loading missing");
+  assert(calls.length === 1, "duplicate submission");
+  // Language and close controls remain enabled while only the panel waits.
+  assert(!document.querySelector("select").disabled && !button("Close AI Insights").disabled, "blocked controls");
+  finish(); await until(() => text().includes("Generated by Gemini"), "success missing; calls=" + calls.length + "; aborted=" + calls.map((c) => c.signal.aborted));
+  assert(text().includes("Total records: 6") && text().includes("Not Evaluated"), "verified metrics missing");
+});
+await test("Copy includes guidance, source and verified evidence", async () => {
+  button("Copy explanation").click(); await until(() => button("Copied"), "copy missing");
+  assert(copied.includes("Generated by Gemini") && copied.includes("Comparison of normalized text hashes"), "copy contents wrong");
+  for (const unwanted of ["normalized_text_hash", "affected_records", "Copy explanation", "Reload saved explanation", "Download report", "<svg", "CLASS_A"]) assert(!copied.includes(unwanted), "copied unrelated content: " + unwanted);
+  assert(copied.includes("\nPossible Root Causes\n") && copied.includes("\nVerification Checklist\n"), "clipboard headings concatenated");
+});
+await test("Language switch requests only AI; English cached independently", async () => {
+  responder = async (body) => reply(body);
+  const select = document.querySelector("select");
+  for (const language of ["Tamil", "Tanglish", "English"]) {
+    select.value = language; select.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => !text().includes("Generating explanation"), "language pending");
+  }
+  assert(calls.length === 3, "successful English cache was regenerated");
+  assert(calls.every((c) => c.url === "/api/ai/explain"), "analysis rerun");
+});
+await test("Close cancels and ignores late success", async () => {
+  let finish; responder = (body) => new Promise((resolve) => { finish = () => resolve(reply(body, "gemini", "OLD CLOSED")); });
+  await mount(); button("Explain with AI").click(); await until(() => finish, "no request");
+  button("Close AI Insights").click(); await until(() => button("Explain with AI"), "close failed");
+  assert(calls.at(-1).signal.aborted, "not cancelled"); finish(); await sleep(20);
+  assert(!text().includes("OLD CLOSED"), "late success reopened panel");
+});
+await test("Dataset A to B to A isolates old success and old errors", async () => {
+  const pending = []; responder = (body) => new Promise((resolve, reject) => pending.push({ body, resolve, reject }));
+  await mount(); button("Explain with AI").click(); await until(() => pending.length === 1, "A missing");
+  rerender(idB); await until(() => button("Explain with AI"), "B reset missing"); button("Explain with AI").click();
+  await until(() => pending.length === 2, "B missing");
+  rerender(idA); await until(() => button("Explain with AI"), "A remount missing"); button("Explain with AI").click();
+  await until(() => pending.length === 3, "new A missing");
+  pending[2].resolve(reply(pending[2].body, "gemini", "CURRENT A"));
+  await until(() => text().includes("CURRENT A"), "new A missing result");
+  pending[0].resolve(reply(pending[0].body, "gemini", "STALE A")); pending[1].reject(new TypeError("old failure"));
+  await sleep(20); assert(text().includes("CURRENT A") && !text().includes("STALE A") && !text().includes("Cannot reach"), "stale mutation");
+});
+await test("API error visible; retry renders explicitly labelled fallback", async () => {
+  responder = async () => new Response(JSON.stringify({ detail: "Analysis is not finished or failed" }), { status: 409 });
+  await mount(); button("Explain with AI").click(); await until(() => text().includes("Analysis is not finished"), "error hidden");
+  responder = async (body) => { await sleep(10); return reply(body, "rule_based"); };
+  const count = calls.length, retry = button("Retry"); retry.click(); retry.click();
+  await until(() => text().includes("Rule-based guidance"), "fallback missing");
+  assert(text().includes("Gemini is currently unavailable.") && text().includes("Retry available") && !text().includes("quota_or_rate_limit"), "fallback mislabelled or raw internal code rendered");
+  assert(calls.length === count + 1, "double retry submitted twice");
+});
+await test("Summary endpoint and revision change preserve independent lifecycle", async () => {
+  responder = async (body) => reply(body); await mount(idA, "summary"); button("Generate AI Summary").click();
+  await until(() => text().includes("Generated by Gemini"), "summary missing");
+  assert(calls.at(-1).url === "/api/ai/summary" && !calls.at(-1).body.issue_type, "summary contract wrong");
+  rerender(idA, "new-analysis"); await until(() => button("Explain with AI"), "revision/category reset failed");
+  assert(!text().includes("Dataset insight"), "old revision rendered");
+});
+await test("Language race ignores stale response", async () => {
+  const pending = []; responder = (body) => new Promise((resolve) => pending.push({ body, resolve }));
+  await mount(); button("Explain with AI").click(); await until(() => pending.length === 1, "English missing");
+  const select = document.querySelector("select"); select.value = "Tamil"; select.dispatchEvent(new Event("change", { bubbles: true }));
+  await until(() => pending.length === 2, "Tamil missing");
+  pending[1].resolve(reply(pending[1].body, "gemini", "புதிய விளக்கம்"));
+  await until(() => text().includes("புதிய விளக்கம்"), "Tamil result missing");
+  pending[0].resolve(reply(pending[0].body, "gemini", "OLD ENGLISH")); await sleep(20);
+  assert(!text().includes("OLD ENGLISH"), "stale language result");
+});
+await test("Structured cards separate headings, suppress inactive severity and remove empty bullets", async () => {
+  responder = async (body) => contextReply(body); await mount(idA, "summary"); button("Generate AI Summary").click();
+  await until(() => text().includes("Generated by Gemini"), "context summary missing");
+  const headings = [...document.querySelectorAll('[data-ai-explanation] > section > h4')].map((h) => h.textContent);
+  assert(headings.length === 8 && headings.includes("Executive Summary") && headings.includes("Analysis Limitations"), "eight organized sections missing");
+  const clear = document.querySelector('[data-finding="label_conflicts"] > summary');
+  assert(clear.textContent.includes("No issues detected") && !clear.textContent.includes("High"), "inactive high severity displayed");
+  assert([...document.querySelectorAll("li")].every((li) => li.textContent.trim()), "empty bullets rendered");
+  assert(text().includes("Semantic similarity: Not evaluated") && text().includes("No additional near-duplicate pairs were detected."), "similarity limitation missing");
+  assert(!text().includes("affected_records") && !text().includes("false"), "internal metadata displayed");
+  document.body.insertAdjacentHTML("beforeend", '<div id="unrelated-export">UNRELATED DATASET EXPORT AND NAVIGATION</div>');
+  button("Copy explanation").click(); await until(() => button("Copied"), "copy did not complete");
+  assert(copied.includes("Duplicate-specific review guidance.") && copied.includes("Class-specific guidance"), "collapsed issue narrative not copied");
+  assert(copied.includes("4:1") && copied.includes("Happy") && !copied.includes("UNRELATED DATASET EXPORT"), "clipboard leaks dashboard or omits context");
+  assert(!copied.includes("CLASS_A") && !copied.includes('"findings"'), "raw JSON/aliases copied");
+  document.querySelector("#unrelated-export").remove();
+});
+await test("Reload saved explanation preserves complete structure and original source", async () => {
+  const count = calls.length;
+  responder = async (body) => ({ ...contextReply(body), cached: true });
+  button("Reload saved explanation").click(); await until(() => text().includes("Cached"), "saved content missing");
+  assert(calls.length === count + 1 && text().includes("Class-specific guidance"), "saved structure incomplete");
+  assert(text().includes("Generated by Gemini") && !text().includes("Rule-based guidance"), "saved source changed");
+});
+await test("Old prompt/schema responses cannot restore generic explanations", async () => {
+  responder = async (body) => ({ ...reply(body), schema_version: "old", prompt_version: "old" });
+  await mount(); button("Explain with AI").click(); await until(() => text().includes("older format"), "old cache accepted");
+  assert(!text().includes("Dataset insight"), "outdated generic explanation displayed");
+  responder = async (body) => reply(body); button("Retry").click(); await until(() => text().includes("Generated by Gemini"), "updated response did not load");
+});
+await test("Final report contains each action once, hides empty sections and selects the matching PDF", async () => {
+  const action = "Retain a representative and remove only confirmed redundant entries.";
+  responder = async (body) => {
+    const r = contextReply(body);
+    r.explanation.corrective_actions = [action];
+    r.issue_explanations[0].explanation.corrective_actions = [action];
+    for (const entry of r.issue_explanations) entry.explanation.why_it_happened = ["*", "", "   "];
+    return r;
+  };
+  await mount(idA, "summary"); button("Generate AI Summary").click();
+  await until(() => text().includes("Generated by Gemini"), "polished response missing");
+  const headings = [...document.querySelectorAll('[data-ai-explanation] > section > h4')].map((h) => h.textContent);
+  assert(!headings.includes("Possible Root Causes"), "empty root-cause section displayed");
+  assert(document.querySelector('[data-finding="duplicates"] > summary').textContent.includes("Needs review Medium priority"), "status and severity concatenated");
+  assert([...document.querySelectorAll("a")].some((a) => a.href.includes("issue_type=summary")), "PDF not scoped to displayed explanation");
+  button("Copy explanation").click(); await until(() => button("Copied"), "copy missing");
+  assert(copied.split(action).length - 1 === 1, "same explanation copied repeatedly");
+  assert(!copied.includes("*") && !copied.includes("Reported semantic pairs: 0"), "formatting or semantic artifact copied");
+});
+root?.unmount();
+const report = { results, passed: results.filter((r) => r.passed).length, failed: results.filter((r) => !r.passed).length };
+document.querySelector("#test-results").textContent = JSON.stringify(report);
+await nativeFetch("/__analysis_results", { method: "POST", body: JSON.stringify(report) });
+}
+</script>

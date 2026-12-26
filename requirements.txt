@@ -5,9 +5,13 @@ openpyxl
 scikit-learn
 httpx
 pytest
+pypdf>=6,<8
 sqlalchemy
 psycopg[binary]
-reportlab
+reportlab>=4.4,<6
 numpy
 faiss-cpu
 sentence-transformers
+google-genai>=2.34,<3
+pydantic>=2.12.5,<3
+uharfbuzz>=0.50,<1

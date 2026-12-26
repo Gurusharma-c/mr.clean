@@ -3,90 +3,1382 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mr.clean</title>
+<title>Mr.clean — Dataset Intelligence Platform</title>
 <style>
-:root{--bg:#eef1f5;--panel:#fff;--ink:#1d2433;--mute:#5d6678;--line:#d5dbe5;--accent:#1f6f8b;--warn:#b4570a;--bad:#b3261e;--ok:#2e7d4f;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#141922;--panel:#1d2430;--ink:#e6eaf2;--mute:#9aa4b8;--line:#33405a;--accent:#5fb4d1;--warn:#e08f45;--bad:#f07b72;--ok:#6cc08b;color-scheme:dark}}
+:root{
+  --fg-page:#141414;
+  --fg-card:#1D1C1B;
+  --fg-card-2:#242220;
+  --fg-ink:#F5F3EF;
+  --fg-grey:#AAA7A3;
+  --fg-mute:#7E7B77;
+  --fg-accent:#FF814D;
+  --fg-accent-deep:#F26A33;
+  --fg-on-accent:#141414;
+  --fg-cyan:#38BDF8;
+  --fg-ok:#4ADE80;
+  --fg-warn:#FBBF24;
+  --fg-bad:#F87171;
+  --fg-conf:#C084FC;
+  --fg-line:rgba(255,255,255,0.14);
+  --fg-line-soft:rgba(255,255,255,0.08);
+  --fg-ease:cubic-bezier(0.22,1,0.36,1);
+  --fg-nav-space:76px;
+  --fg-sans:system-ui,-apple-system,"Segoe UI","Noto Sans Tamil","Nirmala UI","Latha",sans-serif;
+  --fg-mono:ui-monospace,"SFMono-Regular","Cascadia Code",Consolas,monospace;
+  color-scheme:dark;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI","Noto Sans Tamil","Nirmala UI",sans-serif}
-header{padding:20px 24px 4px}header h1{margin:0;font-size:26px;letter-spacing:-.02em}header p{margin:2px 0 0;color:var(--mute)}
-main{max-width:1100px;margin:0 auto;padding:12px 24px 60px;display:grid;gap:16px}
-section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px}
-h2{margin:0 0 10px;font-size:17px}
-label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
-input,select,button{font:inherit;color:inherit}
-input,select{padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
-button{padding:8px 14px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:#fff;cursor:pointer}
-button.ghost{background:transparent;color:var(--accent)}
-button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+html{scroll-behavior:smooth;background:var(--fg-page)}
+body{
+  margin:0;
+  background:var(--fg-page);
+  color:var(--fg-ink);
+  font:15px/1.55 var(--fg-sans);
+  overflow-x:clip;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--fg-accent);color:var(--fg-on-accent)}
+:focus-visible{outline:2px solid var(--fg-accent);outline-offset:3px}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+.hidden{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+.fg-inset{padding-inline:20px}
+@media (min-width:640px){.fg-inset{padding-inline:32px}}
+@media (min-width:1024px){.fg-inset{padding-inline:56px}}
+.fg-container{width:100%;max-width:1520px;margin-inline:auto}
+
+/* ---------- Ambient Workshop Beam (CSS + SVG, zero WebGL overhead) ---------- */
+.fg-scene{position:relative;isolation:isolate}
+.fg-beam-wrap{
+  position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
+}
+.fg-beam{
+  position:absolute;inset:-10%;
+  background:
+    radial-gradient(ellipse 60% 48% at 14% 6%,rgba(255,148,92,0.16) 0%,rgba(255,129,77,0.06) 38%,transparent 72%),
+    linear-gradient(142deg,transparent 6%,rgba(255,189,133,0.075) 21%,rgba(255,155,95,0.03) 38%,transparent 58%),
+    radial-gradient(ellipse 42% 36% at 84% 26%,rgba(56,189,248,0.055) 0%,transparent 70%);
+  transform-origin:15% 0%;
+  animation:fg-beam-sway 14s ease-in-out infinite alternate;
+}
+.fg-beam-grid{
+  position:absolute;inset:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.024) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,0.024) 1px,transparent 1px);
+  background-size:56px 56px;
+  mask-image:radial-gradient(ellipse 80% 70% at 50% 24%,#000 10%,transparent 78%);
+  -webkit-mask-image:radial-gradient(ellipse 80% 70% at 50% 24%,#000 10%,transparent 78%);
+}
+@keyframes fg-beam-sway{
+  0%{transform:translate3d(0,0,0) rotate(-0.6deg)}
+  100%{transform:translate3d(1.2%,0.6%,0) rotate(0.8deg)}
+}
+
+/* ---------- Sticky Navigation ---------- */
+.fg-nav{
+  position:sticky;top:0;z-index:50;
+  border-bottom:1px solid transparent;
+  transition:background-color .35s var(--fg-ease),border-color .35s var(--fg-ease);
+}
+.fg-nav[data-scrolled="true"]{
+  background-color:rgba(20,20,20,0.78);
+  border-color:var(--fg-line-soft);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);
+  backdrop-filter:blur(14px) saturate(140%);
+}
+.fg-nav-row{
+  display:flex;align-items:center;gap:20px;min-height:76px;position:relative;
+  transition:min-height .3s var(--fg-ease);
+}
+body.is-analyzed .fg-nav-row{min-height:62px}
+.fg-brand{
+  display:inline-flex;align-items:baseline;gap:12px;text-decoration:none;border-radius:8px;flex-shrink:0;
+}
+.fg-logo{
+  font-size:24px;font-weight:850;letter-spacing:-0.045em;line-height:1;color:var(--fg-ink);
+}
+.fg-ember{
+  color:var(--fg-accent);
+  text-shadow:0 0 12px rgba(255,129,77,0.48);
+  display:inline-block;
+  transition:text-shadow .35s var(--fg-ease),color .35s var(--fg-ease);
+}
+.fg-brand:hover .fg-ember{
+  color:#ffd6a3;
+  text-shadow:0 0 14px rgba(255,214,160,0.95),0 0 28px rgba(255,129,77,0.85);
+}
+.fg-descriptor{
+  display:none;
+  font-family:var(--fg-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--fg-grey);border-left:1px solid var(--fg-line);padding-left:12px;
+}
+@media (min-width:640px){.fg-descriptor{display:inline-block}}
+.fg-nav-links{
+  display:none;list-style:none;margin:0 0 0 auto;padding:0;gap:28px;align-items:center;
+}
+@media (min-width:1024px){.fg-nav-links{display:flex}}
+.fg-underline{
+  position:relative;display:inline-block;padding:8px 0;font-size:14px;font-weight:500;
+  color:rgba(245,243,239,0.76);text-decoration:none;transition:color .25s var(--fg-ease);
+}
+.fg-underline:hover{color:var(--fg-ink)}
+.fg-underline::after{
+  content:'';position:absolute;left:0;right:0;bottom:3px;height:1px;background:var(--fg-accent);
+  transform:scaleX(0);transform-origin:right;transition:transform .35s var(--fg-ease);
+}
+.fg-underline:hover::after{transform:scaleX(1);transform-origin:left}
+.fg-nav-actions{display:flex;align-items:center;gap:10px;margin-left:auto}
+@media (min-width:1024px){.fg-nav-actions{margin-left:14px}}
+.fg-nav-cta{
+  display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;
+  border-radius:12px;border:1px solid transparent;background:var(--fg-accent);color:var(--fg-on-accent);
+  font-size:13.5px;font-weight:650;text-decoration:none;cursor:pointer;white-space:nowrap;
+  position:relative;overflow:hidden;
+  transition:background-color .25s var(--fg-ease),transform .25s var(--fg-ease);
+}
+.fg-nav-cta:hover{background:var(--fg-accent-deep);transform:translateY(-1px)}
+.fg-nav-toggle{
+  display:grid;place-items:center;width:42px;height:42px;border-radius:12px;
+  border:1px solid var(--fg-line);background:transparent;color:var(--fg-ink);cursor:pointer;
+}
+@media (min-width:1024px){.fg-nav-toggle{display:none}}
+.fg-mobile-drawer{
+  border-top:1px solid var(--fg-line-soft);padding:12px 0 20px;
+  background:rgba(20,20,20,0.95);
+}
+.fg-mobile-drawer ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.fg-mobile-drawer a{
+  display:flex;align-items:center;min-height:44px;padding:0 6px;text-decoration:none;
+  font-size:16px;font-weight:500;color:var(--fg-ink);border-radius:8px;
+}
+.fg-mobile-drawer a:hover{background:rgba(255,255,255,0.06)}
+.fg-ws-chip{
+  display:none;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;
+  border:1px solid var(--fg-line);background:rgba(255,255,255,0.04);color:var(--fg-ink);
+  font-size:12.5px;font-weight:500;cursor:pointer;
+}
+body.is-analyzed .fg-ws-chip{display:inline-flex}
+body.is-analyzed .fg-nav-links{display:none}
+body.is-analyzed:not(.show-overview) .welcome-only{display:none}
+
+/* ---------- Buttons ---------- */
+.fg-btn{
+  position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  height:50px;padding:0 22px;border-radius:15px;border:1px solid transparent;
+  background:var(--fg-accent);color:var(--fg-on-accent);font-size:14.5px;font-weight:650;
+  cursor:pointer;text-decoration:none;white-space:nowrap;
+  transition:background-color .28s var(--fg-ease),transform .28s var(--fg-ease),box-shadow .28s var(--fg-ease),border-color .28s var(--fg-ease);
+}
+.fg-btn:hover:not(:disabled){
+  background:var(--fg-accent-deep);transform:translateY(-2px);
+  box-shadow:0 14px 30px -14px rgba(255,129,77,0.72);
+}
+.fg-btn:active:not(:disabled){transform:translateY(0)}
+.fg-btn:disabled{opacity:.45;cursor:not-allowed}
+.fg-btn.sm{height:40px;padding:0 16px;border-radius:11px;font-size:13.5px}
+.fg-btn.ghost{
+  background:transparent;color:var(--fg-ink);border-color:rgba(245,243,239,0.34);box-shadow:none;
+}
+.fg-btn.ghost:hover:not(:disabled){
+  background:var(--fg-ink);color:var(--fg-page);border-color:var(--fg-ink);box-shadow:none;
+}
+.fg-btn.subtle{
+  background:rgba(255,255,255,0.04);color:var(--fg-ink);border-color:var(--fg-line);box-shadow:none;
+}
+.fg-btn.subtle:hover:not(:disabled){
+  background:rgba(255,255,255,0.1);border-color:rgba(255,255,255,0.28);box-shadow:none;transform:translateY(-1px);
+}
+.fg-sheen::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,0.38) 50%,transparent 70%);
+  transform:translateX(-120%);
+}
+.fg-sheen:hover::after{transform:translateX(120%);transition:transform .7s var(--fg-ease)}
+.fg-btn svg{transition:transform .28s var(--fg-ease)}
+.fg-btn:hover svg.arrow{transform:translateX(4px)}
+
+/* ---------- Hero Section ---------- */
+.fg-hero{
+  margin-top:calc(-1 * var(--fg-nav-space));
+  padding-top:calc(var(--fg-nav-space) + 28px);
+  padding-bottom:44px;
+}
+@media (min-width:1024px){
+  .fg-hero{padding-top:calc(var(--fg-nav-space) + 22px);padding-bottom:54px}
+}
+.fg-hero-grid{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:36px;align-items:center;
+}
+@media (min-width:1024px){
+  .fg-hero-grid{
+    grid-template-columns:minmax(0,0.82fr) minmax(0,1.42fr);gap:44px;
+  }
+}
+.fg-eyebrow{
+  font-family:var(--fg-mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--fg-grey);display:flex;align-items:center;gap:12px;margin:0;
+}
+.fg-eyebrow::before{content:'';width:28px;height:1px;background:var(--fg-accent);flex-shrink:0}
+.fg-display{
+  margin:22px 0 0;font-size:clamp(2.65rem,1.2rem + 5.6vw,4.75rem);
+  font-weight:800;line-height:0.97;letter-spacing:-0.045em;color:var(--fg-ink);
+}
+.fg-mask{display:block;overflow:hidden;padding-bottom:0.08em;margin-bottom:-0.08em}
+.fg-line-in{
+  display:block;opacity:0;transform:translateY(105%);
+  animation:fg-rise .78s var(--fg-ease) forwards;
+}
+.fg-line-in.d1{animation-delay:.08s}
+.fg-line-in.d2{animation-delay:.2s}
+.fg-line-in.d3{animation-delay:.32s;color:var(--fg-accent)}
+@keyframes fg-rise{to{opacity:1;transform:translateY(0)}}
+.fg-fade-in{
+  opacity:0;transform:translateY(14px);
+  animation:fg-fade .65s var(--fg-ease) .42s forwards;
+}
+.fg-fade-in.d2{animation-delay:.54s}
+.fg-fade-in.d3{animation-delay:.66s}
+@keyframes fg-fade{to{opacity:1;transform:translateY(0)}}
+
+.fg-subtext{
+  margin:22px 0 0;max-width:31rem;font-size:16.5px;line-height:1.6;color:var(--fg-grey);
+}
+.fg-hero-ctas{margin:30px 0 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.fg-trust{
+  margin:34px 0 0;padding:16px 0 0;border-top:1px solid var(--fg-line-soft);
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;
+  font-size:12.5px;color:var(--fg-grey);
+}
+.fg-trust-badge{display:inline-flex;align-items:center;gap:8px}
+.fg-trust-badge svg{color:var(--fg-accent);flex-shrink:0}
+
+/* ---------- Interactive Feature Selector (Forge Picker) ---------- */
+.fg-workbench-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.fg-picker-bar{display:flex;flex-direction:column;gap:8px}
+.fg-picker-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+.fg-mono-label{
+  margin:0;font-family:var(--fg-mono);font-size:10.5px;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--fg-grey);
+}
+.fg-sample-pill{
+  font-family:var(--fg-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--fg-cyan);background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);
+  padding:3px 9px;border-radius:999px;white-space:nowrap;
+}
+.fg-picker{
+  display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px;padding:5px;
+  background:var(--fg-card);border:1px solid var(--fg-line-soft);border-radius:15px;
+}
+.fg-picker::-webkit-scrollbar{display:none}
+.fg-pick-btn{
+  position:relative;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;
+  border-radius:10px;border:0;background:transparent;color:rgba(245,243,239,0.72);
+  font-size:12.5px;font-weight:550;white-space:nowrap;cursor:pointer;flex-shrink:0;
+  transition:color .25s var(--fg-ease),background-color .25s var(--fg-ease);
+}
+.fg-pick-btn:hover{color:var(--fg-ink);background:rgba(255,255,255,0.04)}
+.fg-pick-btn[aria-checked="true"]{
+  background:var(--fg-accent);color:var(--fg-on-accent);font-weight:650;
+}
+.fg-pick-dot{
+  width:6px;height:6px;border-radius:999px;background:currentColor;opacity:.7;
+}
+
+/* ---------- Cutting-Mat Dataset Workbench ---------- */
+.fg-mat{
+  position:relative;background:var(--fg-card);border:1px solid var(--fg-line-soft);
+  border-radius:22px;padding:28px 12px 12px 28px;
+  box-shadow:0 36px 76px -38px rgba(0,0,0,0.92);
+}
+@media (min-width:640px){.fg-mat{padding:32px 14px 14px 32px}}
+.fg-ruler-x,.fg-ruler-y{
+  position:absolute;font-family:var(--fg-mono);font-size:9px;color:rgba(245,243,239,0.42);
+  pointer-events:none;user-select:none;
+}
+.fg-ruler-x{
+  top:9px;left:34px;right:16px;height:18px;
+  background:repeating-linear-gradient(90deg,rgba(245,243,239,0.28) 0 1px,transparent 1px 2%) bottom/100% 5px no-repeat;
+}
+.fg-ruler-x span{position:absolute;top:0;transform:translateX(-50%)}
+.fg-ruler-y{
+  top:34px;left:9px;bottom:16px;width:18px;
+  background:repeating-linear-gradient(180deg,rgba(245,243,239,0.28) 0 1px,transparent 1px 2%) right/5px 100% no-repeat;
+}
+.fg-ruler-y span{position:absolute;left:0;transform:translateY(-50%)}
+
+.fg-board{
+  --lx:24;--ly:16;
+  position:relative;isolation:isolate;overflow:hidden;
+  border-radius:14px;border:1px solid var(--fg-line-soft);
+  background:linear-gradient(180deg,#181716 0%,#121212 100%);
+  padding:16px;
+  transition:border-color .3s var(--fg-ease);
+}
+.fg-lamp{
+  position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:radial-gradient(
+    circle at calc(var(--lx) * 1%) calc(var(--ly) * 1%),
+    rgba(255,180,120,0.13) 0%,
+    rgba(255,129,77,0.045) 26%,
+    transparent 56%
+  );
+}
+.fg-sweep{
+  position:absolute;inset:0;width:45%;z-index:6;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,220,190,0.14) 50%,transparent);
+  transform:translateX(-120%);
+}
+.fg-sweep.run{animation:fg-sweep-go .9s var(--fg-ease)}
+@keyframes fg-sweep-go{from{transform:translateX(-120%);opacity:1}to{transform:translateX(260%);opacity:0}}
+
+.fg-scanline{
+  position:absolute;left:0;right:0;height:2px;z-index:2;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(56,189,248,0.45),rgba(255,129,77,0.55),transparent);
+  opacity:.55;
+  animation:fg-scan 5.5s linear infinite;
+}
+@keyframes fg-scan{
+  0%{top:14%;opacity:0}
+  10%{opacity:.6}
+  90%{opacity:.6}
+  100%{top:92%;opacity:0}
+}
+
+.fg-wb-header{
+  position:relative;z-index:3;display:flex;flex-wrap:wrap;justify-content:space-between;
+  align-items:flex-start;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--fg-line-soft);
+}
+.fg-wb-title{margin:0;font-size:16.5px;font-weight:700;letter-spacing:-0.015em;color:var(--fg-ink)}
+.fg-wb-desc{margin:4px 0 0;font-size:13px;color:var(--fg-grey);max-width:52ch}
+.fg-wb-transition{animation:fg-wb-swap .32s var(--fg-ease)}
+@keyframes fg-wb-swap{from{opacity:.25;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+.fg-wb-grid{
+  position:relative;z-index:3;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px;
+}
+@media (min-width:1280px){
+  .fg-wb-grid{grid-template-columns:minmax(0,1.55fr) minmax(220px,0.72fr)}
+}
+
+/* Sample Dataset Rows + SVG Connection Overlay */
+.fg-sample-wrap{position:relative;border:1px solid var(--fg-line-soft);border-radius:12px;background:rgba(15,15,15,0.75);overflow:hidden}
+.fg-sample-head{
+  display:grid;grid-template-columns:42px minmax(0,1fr) 68px 58px 94px;gap:8px;
+  padding:8px 12px;border-bottom:1px solid var(--fg-line-soft);
+  font-family:var(--fg-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg-mute);
+}
+.fg-sample-list{position:relative;display:grid}
+.fg-arcs{
+  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;
+}
+.fg-arc-path{
+  fill:none;stroke-width:1.8;stroke-linecap:round;
+  stroke-dasharray:5 4;opacity:.72;
+  transition:opacity .25s var(--fg-ease),stroke-width .25s var(--fg-ease);
+}
+.fg-sample-row{
+  position:relative;z-index:3;
+  display:grid;grid-template-columns:42px minmax(0,1fr) 68px 58px 94px;gap:8px;align-items:center;
+  padding:9px 12px;border-bottom:1px solid rgba(255,255,255,0.05);
+  background:transparent;text-align:left;cursor:pointer;width:100%;border-left:3px solid transparent;
+  transition:background-color .24s var(--fg-ease),opacity .24s var(--fg-ease),transform .24s var(--fg-ease),border-color .24s var(--fg-ease);
+}
+.fg-sample-row:last-child{border-bottom:0}
+.fg-sample-row.is-dim{opacity:.32}
+.fg-sample-row.is-lit{
+  background:rgba(255,255,255,0.055);
+  transform:translateX(2px);
+}
+.fg-sample-row.sev-leak.is-lit{border-left-color:var(--fg-bad)}
+.fg-sample-row.sev-dup.is-lit{border-left-color:var(--fg-warn)}
+.fg-sample-row.sev-sim.is-lit{border-left-color:var(--fg-cyan)}
+.fg-sample-row.sev-conf.is-lit{border-left-color:var(--fg-conf)}
+.fg-sample-row.sev-fmt.is-lit{border-left-color:var(--fg-accent)}
+.fg-sample-row.sev-ok.is-lit{border-left-color:var(--fg-ok)}
+
+.fg-cell-id{font-family:var(--fg-mono);font-size:11px;color:var(--fg-mute)}
+.fg-cell-text{
+  font-size:12.5px;color:var(--fg-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.fg-cell-lang{
+  display:inline-block;margin-right:6px;padding:1px 5px;border-radius:4px;
+  font-family:var(--fg-mono);font-size:9.5px;background:rgba(255,255,255,0.07);color:var(--fg-grey);
+}
+.fg-cell-chip{
+  font-family:var(--fg-mono);font-size:11px;color:var(--fg-grey);text-align:center;
+  padding:2px 6px;border-radius:6px;background:rgba(255,255,255,0.04);
+}
+.fg-cell-chip.miss{color:var(--fg-bad);background:rgba(248,113,113,0.12)}
+.fg-status-pill{
+  font-family:var(--fg-mono);font-size:10px;font-weight:600;letter-spacing:.04em;
+  padding:3px 7px;border-radius:999px;text-align:center;white-space:nowrap;
+}
+.st-ok{color:var(--fg-ok);background:rgba(74,222,128,0.12);border:1px solid rgba(74,222,128,0.28)}
+.st-dup{color:var(--fg-warn);background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.28)}
+.st-sim{color:var(--fg-cyan);background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.28)}
+.st-leak{color:var(--fg-bad);background:rgba(248,113,113,0.13);border:1px solid rgba(248,113,113,0.34)}
+.st-conf{color:var(--fg-conf);background:rgba(192,132,252,0.12);border:1px solid rgba(192,132,252,0.3)}
+.st-fmt{color:var(--fg-accent);background:rgba(255,129,77,0.14);border:1px solid rgba(255,129,77,0.34)}
+
+@media (max-width:639.98px){
+  .fg-sample-head,.fg-sample-row{grid-template-columns:34px minmax(0,1fr) 52px 82px}
+  .fg-col-split{display:none}
+}
+
+/* Floating Inspection Tag (Forge tag) */
+.fg-inspect-tag{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 12px;border-top:1px solid var(--fg-line-soft);
+  background:rgba(24,23,22,0.92);font-size:12px;color:var(--fg-grey);
+}
+.fg-inspect-tag strong{color:var(--fg-ink);font-weight:600}
+
+/* Analysis Visualization Mini Panel */
+.fg-viz-panel{
+  border:1px solid var(--fg-line-soft);border-radius:12px;background:rgba(15,15,15,0.75);
+  padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;
+}
+.fg-viz-item{display:grid;gap:5px}
+.fg-viz-top{display:flex;justify-content:space-between;align-items:baseline;font-size:12px}
+.fg-viz-name{color:var(--fg-ink);font-weight:550}
+.fg-viz-val{font-family:var(--fg-mono);font-size:11px;color:var(--fg-grey)}
+.fg-viz-track{height:6px;border-radius:999px;background:rgba(255,255,255,0.07);overflow:hidden}
+.fg-viz-fill{
+  height:100%;border-radius:999px;
+  transition:width .55s var(--fg-ease),background-color .35s var(--fg-ease);
+}
+
+/* ---------- Workbench Dock (Forge KitDock) ---------- */
+.fg-dock{
+  display:flex;flex-direction:column;gap:12px;padding:12px 16px;
+  background:var(--fg-card);border:1px solid var(--fg-line-soft);border-radius:18px;
+}
+@media (min-width:640px){
+  .fg-dock{flex-direction:row;align-items:center;justify-content:space-between;gap:18px}
+}
+.fg-dock-tally{display:flex;align-items:baseline;gap:6px;font-size:14.5px;font-weight:650;color:var(--fg-ink)}
+.fg-tally-num{
+  display:inline-block;min-width:1ch;font-variant-numeric:tabular-nums;color:var(--fg-accent);
+}
+.fg-dock-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1}
+.fg-dock-chip{
+  display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:9px;
+  border:1px solid var(--fg-line-soft);background:rgba(255,255,255,0.04);
+  font-size:11.5px;color:var(--fg-grey);cursor:pointer;
+  transition:border-color .2s,color .2s,background-color .2s;
+}
+.fg-dock-chip:hover,.fg-dock-chip.active{
+  border-color:var(--fg-accent);color:var(--fg-ink);background:rgba(255,129,77,0.12);
+}
+
+/* ---------- Sections & Cards ---------- */
+.fg-section{padding:54px 0;border-top:1px solid var(--fg-line-soft)}
+.fg-section-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:28px}
+.fg-h2{margin:8px 0 0;font-size:clamp(1.65rem,1.2rem + 1.8vw,2.35rem);font-weight:760;letter-spacing:-0.03em;line-height:1.12}
+.fg-lead{margin:0;max-width:46ch;color:var(--fg-grey);font-size:15px}
+.fg-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.fg-card{
+  background:var(--fg-card);border:1px solid var(--fg-line-soft);border-radius:18px;padding:20px;
+  display:flex;flex-direction:column;gap:10px;
+  transition:border-color .25s var(--fg-ease),transform .25s var(--fg-ease);
+}
+.fg-card:hover{border-color:rgba(255,129,77,0.36);transform:translateY(-2px)}
+.fg-card-icon{
+  width:40px;height:40px;border-radius:11px;display:grid;place-items:center;
+  background:rgba(255,129,77,0.12);color:var(--fg-accent);border:1px solid rgba(255,129,77,0.24);
+}
+.fg-card h3{margin:2px 0 0;font-size:16px;font-weight:680;letter-spacing:-0.015em}
+.fg-card p{margin:0;font-size:13.5px;line-height:1.55;color:var(--fg-grey)}
+.fg-card-why{
+  margin-top:auto;padding-top:10px;border-top:1px solid var(--fg-line-soft);
+  font-family:var(--fg-mono);font-size:11px;color:var(--fg-cyan);
+}
+
+/* Timeline (How It Works) */
+.fg-timeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.fg-step{
+  position:relative;background:var(--fg-card);border:1px solid var(--fg-line-soft);
+  border-radius:16px;padding:18px;
+}
+.fg-step-num{
+  font-family:var(--fg-mono);font-size:11px;font-weight:700;color:var(--fg-accent);
+  letter-spacing:.16em;display:inline-flex;align-items:center;gap:8px;margin-bottom:8px;
+}
+.fg-step h3{margin:0 0 6px;font-size:15px;font-weight:660}
+.fg-step p{margin:0;font-size:13px;color:var(--fg-grey)}
+
+/* Capabilities Split */
+.fg-cap-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:900px){.fg-cap-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fg-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.fg-format-pill{
+  padding:7px 13px;border-radius:10px;background:rgba(255,255,255,0.04);
+  border:1px solid var(--fg-line);font-family:var(--fg-mono);font-size:12px;color:var(--fg-ink);
+}
+.fg-lang-list{display:grid;gap:10px;margin-top:14px}
+.fg-lang-row{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid var(--fg-line-soft);
+}
+.fg-lang-sample{font-size:13px;color:var(--fg-cyan);font-family:var(--fg-sans)}
+
+/* Final CTA */
+.fg-final-cta{
+  background:linear-gradient(135deg,rgba(255,129,77,0.12) 0%,rgba(29,28,27,0.98) 46%,rgba(56,189,248,0.08) 100%);
+  border:1px solid var(--fg-line);border-radius:24px;padding:34px 26px;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;
+}
+@media (min-width:768px){.fg-final-cta{padding:44px 40px}}
+
+/* ---------- Real Dataset Upload & Analysis Workspace ---------- */
+.ws-main{padding:34px 0 72px;display:grid;gap:18px}
+.ws-panel{
+  background:var(--fg-card);border:1px solid var(--fg-line);border-radius:20px;padding:22px;
+  box-shadow:0 24px 54px -34px rgba(0,0,0,0.8);
+  transition:border-color .35s var(--fg-ease),box-shadow .35s var(--fg-ease);
+}
+.ws-panel.is-highlighted{
+  border-color:var(--fg-accent);
+  box-shadow:0 0 0 1px rgba(255,129,77,0.35),0 24px 54px -26px rgba(255,129,77,0.28);
+}
+.ws-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}
+.ws-head h2{margin:0;font-size:19px;font-weight:720;letter-spacing:-0.02em}
+.ws-sub{font-size:13px;color:var(--fg-grey)}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
-.hidden{display:none}
-.msg{margin-top:10px;color:var(--mute)}.msg.err{color:var(--bad)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-.stat{border-left:4px solid var(--line);padding:4px 10px}.stat b{display:block;font-size:22px}.stat span{color:var(--mute);font-size:13px}
-.stat.hot{border-color:var(--bad)}.stat.warm{border-color:var(--warn)}
-.bar{display:grid;grid-template-columns:130px 1fr 90px;gap:8px;align-items:center;margin:4px 0;font-size:14px}
-.bar i{display:block;height:10px;background:var(--accent);border-radius:2px}
-ul.act{margin:8px 0 0;padding-left:20px}
-.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.tabs button{background:transparent;color:var(--ink);border-color:var(--line)}
-.tabs button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
-.scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.ws-form-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media (min-width:960px){.ws-form-grid{grid-template-columns:1.35fr repeat(3,0.65fr)}}
+.ws-field{display:grid;gap:6px;font-size:12.5px;color:var(--fg-grey)}
+.ws-field input,.ws-field select,input,select{
+  padding:10px 12px;border:1px solid var(--fg-line);border-radius:11px;
+  background:#141414;color:var(--fg-ink);font-size:14px;
+  transition:border-color .2s;
+}
+input:focus,select:focus{border-color:var(--fg-accent);outline:none}
+input[type="file"]{padding:8px 10px;cursor:pointer}
+input[type="file"]::file-selector-button{
+  margin-right:10px;padding:6px 12px;border-radius:8px;border:1px solid var(--fg-line);
+  background:rgba(255,255,255,0.08);color:var(--fg-ink);cursor:pointer;font-size:12.5px;font-weight:600;
+}
+.ws-toggles{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:14px}
+.ws-check{
+  display:inline-flex;align-items:center;gap:9px;padding:9px 13px;border-radius:11px;
+  border:1px solid var(--fg-line-soft);background:#161514;font-size:13.5px;color:var(--fg-ink);cursor:pointer;
+}
+.ws-check input{width:16px;height:16px;accent-color:var(--fg-accent);margin:0;cursor:pointer}
+.ws-divider{margin-top:16px;padding-top:16px;border-top:1px solid var(--fg-line-soft)}
+.msg{margin-top:10px;color:var(--fg-grey);font-size:13.5px}
+.msg.err{color:var(--fg-bad)}
+
+/* Dashboard & Review Table */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}
+.stat{
+  background:#161514;border:1px solid var(--fg-line-soft);border-left:4px solid var(--fg-line);
+  border-radius:12px;padding:12px 14px;
+}
+.stat b{display:block;font-size:21px;font-weight:750;letter-spacing:-0.02em;color:var(--fg-ink)}
+.stat span{color:var(--fg-grey);font-size:12.5px}
+.stat.hot{border-left-color:var(--fg-bad)}
+.stat.warm{border-left-color:var(--fg-warn)}
+.bar{display:grid;grid-template-columns:130px 1fr 100px;gap:10px;align-items:center;margin:6px 0;font-size:13.5px}
+.bar i{display:block;height:9px;background:linear-gradient(90deg,var(--fg-accent),var(--fg-cyan));border-radius:999px}
+ul.act{margin:12px 0 0;padding-left:20px;color:var(--fg-grey)}
+ul.act li{margin:4px 0}
+
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.tabs button{
+  padding:8px 14px;border-radius:10px;border:1px solid var(--fg-line);
+  background:transparent;color:var(--fg-grey);font-size:13px;font-weight:600;cursor:pointer;
+  transition:all .2s var(--fg-ease);
+}
+.tabs button:hover{color:var(--fg-ink);border-color:rgba(255,255,255,0.3)}
+.tabs button[aria-pressed="true"]{background:var(--fg-accent);color:var(--fg-on-accent);border-color:var(--fg-accent)}
+
+.scroll{overflow-x:auto;border:1px solid var(--fg-line-soft);border-radius:14px;background:#151413;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--fg-line-soft);vertical-align:top}
+th{font-family:var(--fg-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg-grey);background:rgba(255,255,255,0.02)}
 td.t{min-width:260px;white-space:pre-wrap;word-break:break-word}
-tr.k-leak td:first-child{box-shadow:inset 4px 0 var(--bad)}tr.k-dup td:first-child{box-shadow:inset 4px 0 var(--warn)}
-tr.k-conf td:first-child{box-shadow:inset 4px 0 #8a4fb3}tr.k-sim td:first-child{box-shadow:inset 4px 0 var(--accent)}
-.rel{font-size:13px;color:var(--mute)}.rel div{padding:2px 0}
-.pager{display:flex;gap:10px;align-items:center;margin-top:10px}
-a.dl{display:inline-block;margin:4px 10px 4px 0;color:var(--accent)}
+tr.k-leak td:first-child{box-shadow:inset 4px 0 var(--fg-bad)}
+tr.k-dup td:first-child{box-shadow:inset 4px 0 var(--fg-warn)}
+tr.k-conf td:first-child{box-shadow:inset 4px 0 var(--fg-conf)}
+tr.k-sim td:first-child{box-shadow:inset 4px 0 var(--fg-cyan)}
+.rel{font-size:12.5px;color:var(--fg-grey);margin-top:4px}
+.rel div{padding:2px 0}
+.pager{display:flex;gap:10px;align-items:center;margin-top:14px}
+a.dl{
+  display:inline-flex;align-items:center;gap:6px;margin:6px 10px 0 0;padding:8px 13px;
+  border-radius:10px;border:1px solid rgba(56,189,248,0.32);background:rgba(56,189,248,0.09);
+  color:var(--fg-cyan);text-decoration:none;font-size:13px;font-weight:550;
+}
+a.dl:hover{background:rgba(56,189,248,0.18)}
+button.ghost{
+  padding:8px 14px;border:1px solid var(--fg-line);border-radius:10px;
+  background:transparent;color:var(--fg-ink);cursor:pointer;font-size:13px;font-weight:550;
+}
+button.ghost:hover:not(:disabled){border-color:var(--fg-accent);color:var(--fg-accent)}
+button:not(.fg-btn):not(.fg-pick-btn):not(.fg-sample-row):not(.fg-dock-chip):not(.fg-nav-toggle):not(.ghost){
+  padding:9px 16px;border:1px solid var(--fg-accent);border-radius:11px;
+  background:var(--fg-accent);color:var(--fg-on-accent);font-weight:650;cursor:pointer;
+}
+button:disabled{opacity:.45;cursor:not-allowed}
+
+footer.fg-footer{
+  border-top:1px solid var(--fg-line-soft);padding:26px 0 40px;color:var(--fg-mute);font-size:12.5px;
+}
+.fg-footer-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .fg-beam,.fg-scanline,.fg-sweep.run,.fg-line-in,.fg-fade-in,.fg-wb-transition{animation:none!important;opacity:1!important;transform:none!important}
+  .fg-sheen::after{display:none}
+  .fg-underline::after,.fg-btn,.fg-card,.fg-sample-row,.fg-viz-fill{transition:none!important}
+}
 </style>
 </head>
 <body>
-<header><h1>Mr.clean</h1><p>Find duplicates, label conflicts and train-test leakage in Tamil, English and Tanglish text. You decide what changes.</p></header>
-<main>
-<section id="up"><h2>1. Upload a dataset</h2>
-<div class="row">
-<label>File (CSV, TSV, JSON, JSONL, XLSX)<input type="file" id="file"></label>
-<label>Text column<input id="text" value="text" size="10"></label>
-<label>Label column<input id="label" value="label" size="10"></label>
-<label>Split column (optional)<input id="split" size="10"></label>
-<label><span><input type="checkbox" id="minhash"> MinHash (large files)</span></label>
-<label><span><input type="checkbox" id="semantic"> Semantic matching</span></label>
-<button id="go">Analyse</button></div>
-<div class="row" style="margin-top:12px"><label>Or open an earlier dataset by id<input id="oldid" size="34"></label><button class="ghost" id="open">Open</button></div>
-<div id="upmsg" class="msg" role="status"></div></section>
-<section id="dash" class="hidden"><h2>2. Dataset health</h2><div id="stats" class="stats"></div><div id="bars" style="margin-top:14px"></div><ul id="acts" class="act"></ul></section>
-<section id="rev" class="hidden"><h2>3. Review flagged rows</h2>
-<div class="tabs" id="tabs"></div>
-<div class="row"><label>Search text<input id="q" size="24"></label>
-<label>Test split name<input id="testname" value="test" size="8"></label>
-<button class="ghost" id="bulk" title="Marks rows in a leakage group whose split is not the test split">Remove train-side leakage rows</button></div>
-<div class="msg" id="count"></div><div class="msg" id="bulkmsg" role="status"></div>
-<div class="scroll"><table><thead><tr><th>Row</th><th>Issue</th><th>Text</th><th>Label</th><th>Split</th><th>Decision</th></tr></thead><tbody id="body"></tbody></table></div>
-<div class="pager"><button class="ghost" id="prev">Previous</button><span id="pg"></span><button class="ghost" id="next">Next</button></div></section>
-<section id="exp" class="hidden"><h2>4. Apply decisions and download</h2>
-<div class="row"><button id="apply">Apply my decisions</button><span id="decn" class="msg"></span></div>
-<div id="amsg" class="msg" role="status"></div><div id="links"></div></section>
-<section id="more" class="hidden"><h2>5. More tools</h2>
-<div class="row"><a class="dl" href="#" id="orig">Original dataset (unchanged)</a>
-<button class="ghost" id="lf">Download leak-free dataset</button>
-<button class="ghost" id="imp">Run impact check</button></div>
-<div id="lmsg" class="msg" role="status"></div>
-<div class="msg">The leak-free dataset and impact check use the test split name from the review section.</div>
-<div id="imsg" class="msg" role="status"></div>
-<div class="row" style="margin-top:12px"><label>Compare with an older version (its dataset id)<input id="cmp" size="34"></label><button class="ghost" id="cmpgo">Compare</button></div>
-<div id="cmsg" class="msg" role="status"></div></section>
+<header class="fg-nav" id="topbar">
+  <div class="fg-inset">
+    <nav aria-label="Main navigation" class="fg-container fg-nav-row">
+      <a href="#top" class="fg-brand">
+        <span class="fg-logo">Mr.clean<span class="fg-ember">.</span></span>
+        <span class="fg-descriptor">Dataset Intelligence Platform</span>
+      </a>
+
+      <ul class="fg-nav-links">
+        <li><a href="#features" class="fg-underline">Features</a></li>
+        <li><a href="#how-it-works" class="fg-underline">How It Works</a></li>
+        <li><a href="#capabilities" class="fg-underline">Capabilities</a></li>
+        <li><a href="#about" class="fg-underline">About</a></li>
+      </ul>
+
+      <div class="fg-nav-actions">
+        <button type="button" class="fg-ws-chip" id="toggle-overview">Show Overview</button>
+        <a href="#up" class="fg-nav-cta fg-sheen" id="nav-upload-btn">
+          <span>Upload Dataset</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </a>
+        <button type="button" class="fg-nav-toggle" id="nav-menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </nav>
+  </div>
+  <div class="fg-mobile-drawer fg-inset hidden" id="mobile-menu">
+    <ul class="fg-container">
+      <li><a href="#features">Features</a></li>
+      <li><a href="#how-it-works">How It Works</a></li>
+      <li><a href="#capabilities">Capabilities</a></li>
+      <li><a href="#about">About</a></li>
+      <li><a href="#up">Upload Dataset</a></li>
+    </ul>
+  </div>
+</header>
+
+<div id="top" class="fg-scene welcome-only">
+  <div class="fg-beam-wrap" aria-hidden="true">
+    <div class="fg-beam"></div>
+    <div class="fg-beam-grid"></div>
+  </div>
+
+  <!-- HERO + INTERACTIVE WORKBENCH -->
+  <section class="fg-hero fg-inset" aria-label="Mr.clean Dataset Intelligence Hero">
+    <div class="fg-container fg-hero-grid">
+      <div>
+        <p class="fg-eyebrow fg-fade-in">Dataset Intelligence Platform</p>
+        <h1 class="fg-display">
+          <span class="fg-mask"><span class="fg-line-in d1">Your Data.</span></span>
+          <span class="fg-mask"><span class="fg-line-in d2">Cleaner. Smarter.</span></span>
+          <span class="fg-mask"><span class="fg-line-in d3">Reliable.</span></span>
+        </h1>
+        <p class="fg-subtext fg-fade-in d2">
+          Find duplicates, detect data leakage, resolve inconsistencies and prepare high-quality datasets for reliable machine learning.
+        </p>
+        <div class="fg-hero-ctas fg-fade-in d3">
+          <a href="#up" class="fg-btn fg-sheen" id="hero-analyze-cta">
+            <span>Analyze Your Dataset</span>
+            <svg class="arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </a>
+          <a href="#features" class="fg-btn ghost">Explore Features</a>
+        </div>
+        <div class="fg-trust fg-fade-in d3">
+          <span class="fg-trust-badge">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            Built for data quality, multilingual matching and ML dataset reliability.
+          </span>
+        </div>
+      </div>
+
+      <!-- FORGE-INSPIRED INTERACTIVE DATASET WORKBENCH -->
+      <div class="fg-workbench-col fg-fade-in d2">
+        <div class="fg-picker-bar">
+          <div class="fg-picker-head">
+            <p class="fg-mono-label" id="picker-label">Inspection mode</p>
+            <span class="fg-sample-pill">Illustrative sample · Interactive preview</span>
+          </div>
+          <div class="fg-picker" role="radiogroup" aria-labelledby="picker-label" id="feature-picker"></div>
+        </div>
+
+        <div class="fg-mat">
+          <div aria-hidden="true" class="fg-ruler-x">
+            <span style="left:0%">0</span><span style="left:20%">2</span><span style="left:40%">4</span><span style="left:60%">6</span><span style="left:80%">8</span><span style="left:100%">10</span>
+          </div>
+          <div aria-hidden="true" class="fg-ruler-y">
+            <span style="top:0%">0</span><span style="top:25%">2.5</span><span style="top:50%">5</span><span style="top:75%">7.5</span>
+          </div>
+
+          <div class="fg-board" id="wb-board">
+            <div class="fg-lamp" aria-hidden="true"></div>
+            <div class="fg-scanline" aria-hidden="true"></div>
+            <div class="fg-sweep" id="wb-sweep" aria-hidden="true"></div>
+
+            <div class="fg-wb-header">
+              <div id="wb-copy" class="fg-wb-transition">
+                <h2 class="fg-wb-title" id="wb-title">Dataset Overview</h2>
+                <p class="fg-wb-desc" id="wb-desc">Inspect duplicates, cross-split leakage, label conflicts and multilingual noise across sample records.</p>
+              </div>
+              <span class="fg-sample-pill" id="wb-mode-tag">Sample: 6 rows</span>
+            </div>
+
+            <div class="fg-wb-grid">
+              <div class="fg-sample-wrap">
+                <div class="fg-sample-head">
+                  <span>Row</span>
+                  <span>Text Sample</span>
+                  <span>Label</span>
+                  <span class="fg-col-split">Split</span>
+                  <span>Signal</span>
+                </div>
+                <div class="fg-sample-list" id="wb-rows">
+                  <svg class="fg-arcs" id="wb-arcs" aria-hidden="true"></svg>
+                </div>
+                <div class="fg-inspect-tag" id="wb-inspect-tag">
+                  <span>Hover or select a sample row to trace connections</span>
+                  <strong id="wb-inspect-detail">Illustrative preview only</strong>
+                </div>
+              </div>
+
+              <aside class="fg-viz-panel" aria-label="Sample analysis breakdown">
+                <div>
+                  <p class="fg-mono-label" style="margin-bottom:10px">Sample Diagnostic Mix</p>
+                  <div style="display:grid;gap:11px" id="wb-viz"></div>
+                </div>
+                <p style="margin:0;font-size:11px;color:var(--fg-mute);border-top:1px solid var(--fg-line-soft);padding-top:8px">
+                  Sample metrics shown for UI demonstration. Upload your file below for real analysis.
+                </p>
+              </aside>
+            </div>
+          </div>
+        </div>
+
+        <div class="fg-dock">
+          <div>
+            <p class="fg-mono-label" style="color:var(--fg-accent)">Sample Inspector</p>
+            <div class="fg-dock-tally">
+              <span class="fg-tally-num" id="wb-tally-num">4</span>
+              <span id="wb-tally-text">flagged sample rows · Dataset Overview</span>
+            </div>
+          </div>
+          <div class="fg-dock-chips" id="wb-dock-chips"></div>
+          <a href="#up" class="fg-btn sm fg-sheen" id="dock-analyze-btn">
+            <span>Analyze Real File</span>
+            <svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- REAL DATASET UPLOAD + ANALYSIS WORKSPACE (ALWAYS INTEGRATED) -->
+<main class="fg-inset">
+  <div class="fg-container ws-main">
+    <section id="up" class="ws-panel" aria-labelledby="up-heading">
+      <div class="ws-head">
+        <div>
+          <p class="fg-mono-label" style="color:var(--fg-accent)">Dataset Analysis Workbench</p>
+          <h2 id="up-heading">1. Upload a dataset</h2>
+        </div>
+        <span class="ws-sub">CSV, TSV, JSON, JSONL, XLSX · up to 20 MB · non-destructive processing</span>
+      </div>
+
+      <div class="ws-form-grid">
+        <label class="ws-field">File (CSV, TSV, JSON, JSONL, XLSX)<input type="file" id="file"></label>
+        <label class="ws-field">Text column<select id="text" disabled><option value="">Select text column</option></select></label>
+        <label class="ws-field">Label column<select id="label" disabled><option value="">Select label column</option></select></label>
+        <label class="ws-field">Split column (optional)<select id="split" disabled><option value="">Not selected</option></select></label>
+      </div>
+
+      <div class="ws-toggles">
+        <label class="ws-check"><input type="checkbox" id="minhash"><span>MinHash (large files)</span></label>
+        <label class="ws-check"><input type="checkbox" id="semantic"><span>Semantic matching</span></label>
+        <button id="go" class="fg-btn sm fg-sheen" disabled>Analyse</button>
+      </div>
+
+      <div class="row ws-divider">
+        <label class="ws-field" style="flex:1;min-width:220px;max-width:360px">Or open an earlier dataset by id<input id="oldid" size="34" placeholder="32-character hex dataset id"></label>
+        <button class="ghost" id="open">Open</button>
+      </div>
+      <div id="upmsg" class="msg" role="status"></div>
+    </section>
+
+    <section id="dash" class="ws-panel hidden">
+      <div class="ws-head"><h2>2. Dataset health</h2><span class="ws-sub">Live diagnostic summary from your uploaded dataset</span></div>
+      <div id="stats" class="stats"></div>
+      <div id="bars" style="margin-top:16px"></div>
+      <ul id="acts" class="act"></ul>
+    </section>
+
+    <section id="rev" class="ws-panel hidden">
+      <div class="ws-head"><h2>3. Review flagged rows</h2><span class="ws-sub">Filter by issue type, search text, explain rows or assign decisions</span></div>
+      <div class="tabs" id="tabs"></div>
+      <div class="row">
+        <label class="ws-field">Search text<input id="q" size="24" placeholder="Filter row text…"></label>
+        <label class="ws-field">Test split name<input id="testname" value="test" size="8"></label>
+        <button class="ghost" id="bulk" title="Marks only train/training exact duplicates overlapping the selected test split">Remove train-side leakage rows</button>
+      </div>
+      <div class="msg" id="count"></div>
+      <p class="rel">Bulk removal and leak-free downloads remove only train/training exact duplicates overlapping the selected test split. Validation, development, unknown and missing splits are preserved. Split names ignore case and surrounding whitespace.</p>
+      <div class="msg" id="bulkmsg" role="status"></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Row</th><th>Issue</th><th>Text</th><th>Label</th><th>Split</th><th>Decision</th></tr></thead>
+          <tbody id="body"></tbody>
+        </table>
+      </div>
+      <div class="pager"><button class="ghost" id="prev">Previous</button><span id="pg"></span><button class="ghost" id="next">Next</button></div>
+    </section>
+
+    <section id="exp" class="ws-panel hidden">
+      <div class="ws-head"><h2>4. Apply decisions and download</h2><span class="ws-sub">Generate cleaned dataset, audit log, issues report and PDF summary</span></div>
+      <div class="row"><button id="apply">Apply my decisions</button><span id="decn" class="msg" style="margin-top:0"></span></div>
+      <div id="amsg" class="msg" role="status"></div>
+      <div id="links"></div>
+    </section>
+
+    <section id="more" class="ws-panel hidden">
+      <div class="ws-head"><h2>5. More tools</h2><span class="ws-sub">Leak-free exports, model impact comparison and version diffs</span></div>
+      <div class="row">
+        <a class="dl" href="#" id="orig">Original dataset (unchanged)</a>
+        <button class="ghost" id="lf">Download leak-free dataset</button>
+        <button class="ghost" id="imp">Run impact check</button>
+      </div>
+      <div id="lmsg" class="msg" role="status"></div>
+      <div class="msg">The leak-free dataset and impact check use the test split name from the review section.</div>
+      <div id="imsg" class="msg" role="status"></div>
+      <div class="row ws-divider">
+        <label class="ws-field" style="flex:1;min-width:220px;max-width:360px">Compare with an older version (its dataset id)<input id="cmp" size="34"></label>
+        <button class="ghost" id="cmpgo">Compare</button>
+      </div>
+      <div id="cmsg" class="msg" role="status"></div>
+    </section>
+  </div>
 </main>
+
+<!-- WELCOME PAGE SECTIONS -->
+<div class="welcome-only">
+  <section id="features" class="fg-section fg-inset">
+    <div class="fg-container">
+      <div class="fg-section-head">
+        <div>
+          <p class="fg-eyebrow">Core Capabilities</p>
+          <h2 class="fg-h2">Built to catch what breaks ML models</h2>
+        </div>
+        <p class="fg-lead">Every check targets silent dataset defects—from duplicate inflation to cross-split leakage and label noise—before training starts.</p>
+      </div>
+      <div class="fg-cards">
+        <article class="fg-card">
+          <div class="fg-card-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/></svg></div>
+          <h3>Exact &amp; Near-Duplicate Detection</h3>
+          <p>Flags identical rows and near-duplicate variations using normalized matching, optional MinHash scaling and leader-based grouping.</p>
+          <span class="fg-card-why">Prevents inflated validation scores and memorized weights</span>
+        </article>
+        <article class="fg-card">
+          <div class="fg-card-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg></div>
+          <h3>Tamil, Tanglish &amp; English Matching</h3>
+          <p>Normalizes Tamil script, transliterated Tanglish spellings and English text so cross-spelling duplicates do not slip through.</p>
+          <span class="fg-card-why">Catches real-world multilingual social &amp; support text overlap</span>
+        </article>
+        <article class="fg-card">
+          <div class="fg-card-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+          <h3>Train / Test Leakage Detection</h3>
+          <p>Detects identical or similar examples appearing across train and test splits and exports leak-free training partitions.</p>
+          <span class="fg-card-why">Protects benchmark integrity and true generalization metrics</span>
+        </article>
+        <article class="fg-card">
+          <div class="fg-card-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18"/><path d="m4 7 4 4-4 4"/><path d="m20 7-4 4 4 4"/></svg></div>
+          <h3>Label Conflict &amp; Quality Checks</h3>
+          <p>Surfaces matching texts carrying contradictory labels, missing cells, empty strings and formatting anomalies.</p>
+          <span class="fg-card-why">Eliminates contradictory supervision signals during training</span>
+        </article>
+        <article class="fg-card">
+          <div class="fg-card-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.09H21a2 2 0 1 1 0 4h-.09c-.63.07-1.14.49-1.4 1.09z"/></svg></div>
+          <h3>Opt-In Semantic Similarity</h3>
+          <p>Enable multilingual embedding matching when you want vector-level paraphrase candidates alongside deterministic rules.</p>
+          <span class="fg-card-why">Stays lightweight by default; activates only when enabled</span>
+        </article>
+        <article class="fg-card">
+          <div class="fg-card-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/><path d="M9 11h3"/></svg></div>
+          <h3>Review, Audit Logs &amp; Impact Proof</h3>
+          <p>Approve keep, remove or relabel decisions per row, export JSON audit logs &amp; PDF reports, and measure before/after accuracy.</p>
+          <span class="fg-card-why">Every dataset mutation is human-approved and reproducible</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="how-it-works" class="fg-section fg-inset">
+    <div class="fg-container">
+      <div class="fg-section-head">
+        <div>
+          <p class="fg-eyebrow">How It Works</p>
+          <h2 class="fg-h2">Six explicit steps from raw file to verified dataset</h2>
+        </div>
+        <p class="fg-lead">Your original dataset is never overwritten. Every clean export is backed by explicit human decisions and a traceable audit trail.</p>
+      </div>
+      <div class="fg-timeline">
+        <div class="fg-step"><span class="fg-step-num">STEP 01</span><h3>Upload your dataset</h3><p>Select a CSV, TSV, JSON, JSONL or XLSX file up to 20 MB in the analysis workbench.</p></div>
+        <div class="fg-step"><span class="fg-step-num">STEP 02</span><h3>Configure columns</h3><p>Map text, label and optional split columns, and choose MinHash or semantic matching if needed.</p></div>
+        <div class="fg-step"><span class="fg-step-num">STEP 03</span><h3>Run dataset analysis</h3><p>Inspect health metrics, class balance, script mix, leakage risks and flagged candidate rows.</p></div>
+        <div class="fg-step"><span class="fg-step-num">STEP 04</span><h3>Review detected issues</h3><p>Filter by leakage, duplicates, conflicts, missing values or formatting and inspect related rows.</p></div>
+        <div class="fg-step"><span class="fg-step-num">STEP 05</span><h3>Apply human decisions</h3><p>Mark rows as keep, remove or relabel individually or use bulk train-side leakage cleanup.</p></div>
+        <div class="fg-step"><span class="fg-step-num">STEP 06</span><h3>Export data &amp; reports</h3><p>Download cleaned_dataset.csv, leak-free splits, audit_log.json, PDF report and model impact scores.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="capabilities" class="fg-section fg-inset">
+    <div class="fg-container">
+      <div class="fg-section-head">
+        <div>
+          <p class="fg-eyebrow">Supported Formats &amp; Languages</p>
+          <h2 class="fg-h2">Scoped accurately to what Mr.clean verifies</h2>
+        </div>
+        <p class="fg-lead">Built around real ingestion converters and Tamil, Tanglish and English text-matching rules.</p>
+      </div>
+      <div class="fg-cap-grid">
+        <div class="fg-card">
+          <p class="fg-mono-label" style="color:var(--fg-accent)">Input Formats</p>
+          <h3>Supported dataset file types</h3>
+          <p>Files are normalized into a canonical CSV copy while preserving your uploaded original untouched.</p>
+          <div class="fg-pills">
+            <span class="fg-format-pill">CSV</span>
+            <span class="fg-format-pill">TSV</span>
+            <span class="fg-format-pill">JSON</span>
+            <span class="fg-format-pill">JSONL</span>
+            <span class="fg-format-pill">XLSX</span>
+          </div>
+        </div>
+        <div class="fg-card">
+          <p class="fg-mono-label" style="color:var(--fg-cyan)">Language Matching Context</p>
+          <h3>Supported text scripts &amp; transliteration</h3>
+          <p>Rule-based normalization and optional multilingual embeddings tuned for Tamil, Tanglish and English text.</p>
+          <div class="fg-lang-list">
+            <div class="fg-lang-row"><strong>Tamil</strong><span class="fg-lang-sample">நல்ல படம் — நன்று</span></div>
+            <div class="fg-lang-row"><strong>Tanglish</strong><span class="fg-lang-sample">nalla padam / romba nalla irukku</span></div>
+            <div class="fg-lang-row"><strong>English</strong><span class="fg-lang-sample">Great film, works well</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="about" class="fg-section fg-inset">
+    <div class="fg-container">
+      <div class="fg-final-cta">
+        <div style="max-width:560px">
+          <p class="fg-eyebrow">About Mr.clean</p>
+          <h2 class="fg-h2" style="margin-top:12px">Better Data. Better Machine Learning.</h2>
+          <p style="margin:12px 0 0;color:var(--fg-grey);font-size:15.5px">
+            Start inspecting your dataset and discover issues before they affect your models.
+          </p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+          <a href="#up" class="fg-btn fg-sheen" id="final-upload-cta">
+            <span>Upload Your Dataset</span>
+            <svg class="arrow" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer class="fg-footer fg-inset">
+  <div class="fg-container fg-footer-row">
+    <span>Mr.clean · Dataset Intelligence Platform · Non-destructive human-in-the-loop quality pipeline</span>
+    <span>Supports CSV, TSV, JSON, JSONL, XLSX · Tamil, Tanglish, English</span>
+  </div>
+</footer>
+
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let id="",lines=[],byRow={},splits={},decisions={},view=[],page=0,tab="review",busy=false;const PER=100;
-function clearResults(){["dash","rev","exp","more"].forEach(x=>$(x).classList.add("hidden"));
-$("links").innerHTML="";$("q").value="";["upmsg","bulkmsg","amsg","imsg","lmsg","cmsg"].forEach(x=>say(x,""));
-lines=[];byRow={};splits={};decisions={};view=[];page=0;tab="review"}
-function setBusy(value){busy=value;$("go").disabled=value;$("open").disabled=value}
+
+/* ---------- Welcome Interactive Workbench (Frontend Demonstration Only) ---------- */
+const WB_MODES=[
+  {
+    id:"overview",
+    label:"Dataset Overview",
+    title:"Dataset Overview",
+    desc:"Inspect duplicates, cross-split leakage, label conflicts and multilingual noise across sample records.",
+    tag:"Sample: 6 rows · 4 flagged",
+    focusRows:[1,2,3,4,5,6],
+    arcs:[
+      {from:1,to:2,color:"#FBBF24"},
+      {from:3,to:4,color:"#38BDF8"},
+      {from:4,to:5,color:"#F87171"}
+    ],
+    viz:[
+      {name:"Duplicate Detection",val:"2 pairs",pct:44,color:"#FBBF24"},
+      {name:"Similarity Matching",val:"0.91 score",pct:78,color:"#38BDF8"},
+      {name:"Leakage Analysis",val:"1 cross-split",pct:64,color:"#F87171"},
+      {name:"Data Quality",val:"83% healthy",pct:83,color:"#4ADE80"}
+    ]
+  },
+  {
+    id:"duplicates",
+    label:"Duplicate Detection",
+    title:"Exact Duplicate Detection",
+    desc:"Identifies repeated rows byte-for-byte after normalization so training weights never memorize repeated samples.",
+    tag:"Sample: 1 exact pair",
+    focusRows:[1,2],
+    arcs:[{from:1,to:2,color:"#FBBF24"}],
+    viz:[
+      {name:"Duplicate Detection",val:"Rows 1 & 2",pct:92,color:"#FBBF24"},
+      {name:"Similarity Matching",val:"1.00 exact",pct:100,color:"#38BDF8"},
+      {name:"Leakage Analysis",val:"Train only",pct:20,color:"#F87171"},
+      {name:"Data Quality",val:"Action: remove",pct:68,color:"#4ADE80"}
+    ]
+  },
+  {
+    id:"near",
+    label:"Near-Duplicate Matching",
+    title:"Near-Duplicate & Transliteration Matching",
+    desc:"Groups look-alike Tamil, Tanglish and English phrasing with one leader per group instead of giant chained clusters.",
+    tag:"Sample: Tanglish variant pair",
+    focusRows:[3,4],
+    arcs:[{from:3,to:4,color:"#38BDF8"}],
+    viz:[
+      {name:"Duplicate Detection",val:"1 near-pair",pct:58,color:"#FBBF24"},
+      {name:"Similarity Matching",val:"0.93 match",pct:93,color:"#38BDF8"},
+      {name:"Leakage Analysis",val:"Linked group",pct:45,color:"#F87171"},
+      {name:"Data Quality",val:"Leader-grouped",pct:80,color:"#4ADE80"}
+    ]
+  },
+  {
+    id:"leakage",
+    label:"Leakage Detection",
+    title:"Train / Test Leakage Detection",
+    desc:"Highlights records shared across train and test splits so you can strip train-side leaks before evaluation.",
+    tag:"Sample: train ↔ test leak",
+    focusRows:[4,5],
+    arcs:[{from:4,to:5,color:"#F87171"}],
+    viz:[
+      {name:"Duplicate Detection",val:"Cross-split",pct:66,color:"#FBBF24"},
+      {name:"Similarity Matching",val:"0.91 overlap",pct:91,color:"#38BDF8"},
+      {name:"Leakage Analysis",val:"Critical risk",pct:95,color:"#F87171"},
+      {name:"Data Quality",val:"Bulk fix ready",pct:72,color:"#4ADE80"}
+    ]
+  },
+  {
+    id:"conflicts",
+    label:"Label Conflict Detection",
+    title:"Label Conflict Detection",
+    desc:"Catches identical or near-identical texts annotated with opposing labels (e.g. pos vs. neg) for human adjudication.",
+    tag:"Sample: pos vs. neg conflict",
+    focusRows:[1,2],
+    arcs:[{from:1,to:2,color:"#C084FC"}],
+    viz:[
+      {name:"Duplicate Detection",val:"Same text",pct:85,color:"#FBBF24"},
+      {name:"Similarity Matching",val:"1.00 overlap",pct:100,color:"#C084FC"},
+      {name:"Leakage Analysis",val:"In train split",pct:28,color:"#F87171"},
+      {name:"Data Quality",val:"Relabel needed",pct:54,color:"#4ADE80"}
+    ]
+  },
+  {
+    id:"multilingual",
+    label:"Multilingual Analysis",
+    title:"Tamil, Tanglish & English Analysis",
+    desc:"Tracks script distribution and cross-spelling similarity across Tamil Unicode, Tanglish and English records.",
+    tag:"Sample: 3 scripts inspected",
+    focusRows:[3,4,5,6],
+    arcs:[{from:3,to:4,color:"#38BDF8"},{from:4,to:5,color:"#FF814D"}],
+    viz:[
+      {name:"Duplicate Detection",val:"Cross-script",pct:62,color:"#FBBF24"},
+      {name:"Similarity Matching",val:"Tamil + Tanglish",pct:88,color:"#38BDF8"},
+      {name:"Leakage Analysis",val:"Split checked",pct:52,color:"#F87171"},
+      {name:"Data Quality",val:"UTF-8 safe",pct:94,color:"#4ADE80"}
+    ]
+  },
+  {
+    id:"quality",
+    label:"Data Quality Assessment",
+    title:"Missing Values & Formatting Quality",
+    desc:"Surfaces null labels, malformed whitespace or control artifacts alongside class balance and recommended actions.",
+    tag:"Sample: 1 missing label",
+    focusRows:[6,1],
+    arcs:[],
+    viz:[
+      {name:"Duplicate Detection",val:"Checked",pct:40,color:"#FBBF24"},
+      {name:"Similarity Matching",val:"Normalized",pct:70,color:"#38BDF8"},
+      {name:"Leakage Analysis",val:"Verified",pct:35,color:"#F87171"},
+      {name:"Data Quality",val:"1 null cell",pct:62,color:"#FF814D"}
+    ]
+  }
+];
+
+const WB_ROWS=[
+  {row:1,lang:"EN",text:"Great battery backup and clear audio",label:"pos",split:"train",status:"Exact + Conflict",sev:"conf",badge:"st-conf",related:[2],note:"Matches row 2 with opposing label (pos vs neg)"},
+  {row:2,lang:"EN",text:"Great battery backup and clear audio",label:"neg",split:"train",status:"Conflict",sev:"dup",badge:"st-dup",related:[1],note:"Exact duplicate of row 1; conflicting label"},
+  {row:3,lang:"TA",text:"இந்த படம் மிகவும் நன்றாக உள்ளது",label:"pos",split:"train",status:"Near-Dup",sev:"sim",badge:"st-sim",related:[4],note:"Tamil script matches Tanglish phrasing in row 4"},
+  {row:4,lang:"TG",text:"intha padam romba nalla irukku",label:"pos",split:"train",status:"Leakage",sev:"leak",badge:"st-leak",related:[3,5],note:"Near-duplicate of test row 5 across splits"},
+  {row:5,lang:"TG",text:"intha padam romba nalla iruku",label:"pos",split:"test",status:"Test Leak",sev:"leak",badge:"st-leak",related:[4],note:"Test split overlaps with train row 4"},
+  {row:6,lang:"EN",text:"Fast delivery   [extra spaces]",label:"[null]",split:"train",status:"Missing",sev:"fmt",badge:"st-fmt",related:[],note:"Missing label cell & whitespace formatting anomaly"}
+];
+
+let wbMode="overview",wbHoverRow=null;
+
+function renderPicker(){
+  const host=$("feature-picker");
+  host.innerHTML=WB_MODES.map((m,idx)=>`<button type="button" class="fg-pick-btn" role="radio" aria-checked="${m.id===wbMode}" tabindex="${m.id===wbMode?0:-1}" data-wb="${m.id}" data-idx="${idx}"><span class="fg-pick-dot" aria-hidden="true"></span><span>${esc(m.label)}</span></button>`).join("");
+  host.querySelectorAll("button[data-wb]").forEach(btn=>{
+    btn.onclick=()=>selectWorkbenchMode(btn.dataset.wb,true);
+  });
+  host.onkeydown=e=>{
+    const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];
+    if(!step)return;
+    e.preventDefault();
+    const cur=WB_MODES.findIndex(m=>m.id===wbMode);
+    const next=(cur+step+WB_MODES.length)%WB_MODES.length;
+    selectWorkbenchMode(WB_MODES[next].id,true);
+    const target=host.querySelector(`button[data-idx="${next}"]`);
+    if(target)target.focus();
+  };
+}
+
+function selectWorkbenchMode(nextId,triggerSweep){
+  const mode=WB_MODES.find(m=>m.id===nextId)||WB_MODES[0];
+  wbMode=mode.id;
+  wbHoverRow=null;
+  renderPicker();
+  $("wb-title").textContent=mode.title;
+  $("wb-desc").textContent=mode.desc;
+  $("wb-mode-tag").textContent=mode.tag;
+  const copy=$("wb-copy");
+  copy.classList.remove("fg-wb-transition");
+  void copy.offsetWidth;
+  copy.classList.add("fg-wb-transition");
+  if(triggerSweep){
+    const sweep=$("wb-sweep");
+    sweep.classList.remove("run");
+    void sweep.offsetWidth;
+    sweep.classList.add("run");
+  }
+  renderWorkbenchViz(mode);
+  renderWorkbenchRows(mode);
+  renderWorkbenchDock(mode);
+}
+
+function renderWorkbenchViz(mode){
+  $("wb-viz").innerHTML=mode.viz.map(v=>`
+    <div class="fg-viz-item">
+      <div class="fg-viz-top"><span class="fg-viz-name">${esc(v.name)}</span><span class="fg-viz-val">${esc(v.val)}</span></div>
+      <div class="fg-viz-track"><div class="fg-viz-fill" style="width:${v.pct}%;background:${v.color}"></div></div>
+    </div>
+  `).join("");
+}
+
+function renderWorkbenchRows(mode){
+  const list=$("wb-rows");
+  const activeSet=wbHoverRow!==null
+    ? new Set([wbHoverRow,...((WB_ROWS.find(r=>r.row===wbHoverRow)||{}).related||[])])
+    : new Set(mode.focusRows);
+  const rowsHtml=WB_ROWS.map(r=>{
+    const lit=activeSet.has(r.row);
+    const dim=!lit;
+    return `<button type="button" class="fg-sample-row sev-${r.sev} ${lit?"is-lit":"is-dim"}" data-sample-row="${r.row}" aria-label="Sample row ${r.row}: ${esc(r.status)}">
+      <span class="fg-cell-id">#${r.row}</span>
+      <span class="fg-cell-text"><span class="fg-cell-lang">${r.lang}</span>${esc(r.text)}</span>
+      <span class="fg-cell-chip ${r.label==="[null]"?"miss":""}">${esc(r.label)}</span>
+      <span class="fg-cell-chip fg-col-split">${esc(r.split)}</span>
+      <span class="fg-status-pill ${r.badge}">${esc(r.status)}</span>
+    </button>`;
+  }).join("");
+  list.innerHTML=`<svg class="fg-arcs" id="wb-arcs" aria-hidden="true"></svg>`+rowsHtml;
+
+  const inspectEl=$("wb-inspect-tag");
+  if(wbHoverRow!==null){
+    const picked=WB_ROWS.find(r=>r.row===wbHoverRow);
+    inspectEl.innerHTML=`<span>Row #${picked.row} (${picked.lang} · ${esc(picked.split)})</span><strong>${esc(picked.note)}</strong>`;
+  }else{
+    inspectEl.innerHTML=`<span>Hover or focus a sample row to trace links</span><strong>Illustrative sample only</strong>`;
+  }
+
+  list.querySelectorAll("button[data-sample-row]").forEach(btn=>{
+    const rn=+btn.dataset.sampleRow;
+    btn.onmouseenter=()=>{wbHoverRow=rn;updateRowHighlight(mode);};
+    btn.onfocus=()=>{wbHoverRow=rn;updateRowHighlight(mode);};
+    btn.onclick=()=>{wbHoverRow=(wbHoverRow===rn?null:rn);updateRowHighlight(mode);};
+  });
+  list.onmouseleave=()=>{if(wbHoverRow!==null){wbHoverRow=null;updateRowHighlight(mode);}};
+  drawWorkbenchArcs(mode);
+}
+
+function updateRowHighlight(mode){
+  const list=$("wb-rows");
+  const activeSet=wbHoverRow!==null
+    ? new Set([wbHoverRow,...((WB_ROWS.find(r=>r.row===wbHoverRow)||{}).related||[])])
+    : new Set(mode.focusRows);
+  list.querySelectorAll("button[data-sample-row]").forEach(btn=>{
+    const rn=+btn.dataset.sampleRow;
+    const lit=activeSet.has(rn);
+    btn.classList.toggle("is-lit",lit);
+    btn.classList.toggle("is-dim",!lit);
+  });
+  const inspectEl=$("wb-inspect-tag");
+  if(wbHoverRow!==null){
+    const picked=WB_ROWS.find(r=>r.row===wbHoverRow);
+    inspectEl.innerHTML=`<span>Row #${picked.row} (${picked.lang} · ${esc(picked.split)})</span><strong>${esc(picked.note)}</strong>`;
+  }else{
+    inspectEl.innerHTML=`<span>Hover or focus a sample row to trace links</span><strong>Illustrative sample only</strong>`;
+  }
+  drawWorkbenchArcs(mode);
+}
+
+function drawWorkbenchArcs(mode){
+  const svg=$("wb-arcs"),list=$("wb-rows");
+  if(!svg||!list)return;
+  const w=list.clientWidth||400,h=list.clientHeight||240;
+  svg.setAttribute("viewBox",`0 0 ${w} ${h}`);
+  const rowPos={};
+  list.querySelectorAll("button[data-sample-row]").forEach(el=>{
+    rowPos[+el.dataset.sampleRow]=el.offsetTop+el.offsetHeight/2;
+  });
+  const arcs=mode.arcs.map((a,i)=>{
+    const y1=rowPos[a.from],y2=rowPos[a.to];
+    if(y1==null||y2==null)return "";
+    const x=w-108-i*12;
+    const ctrl=x-28-Math.abs(y2-y1)*0.22;
+    const active=wbHoverRow===null||wbHoverRow===a.from||wbHoverRow===a.to;
+    return `<path class="fg-arc-path" d="M ${x} ${y1} C ${ctrl} ${y1}, ${ctrl} ${y2}, ${x} ${y2}" stroke="${a.color}" style="opacity:${active?0.82:0.16}"/>`;
+  }).join("");
+  svg.innerHTML=arcs;
+}
+
+function renderWorkbenchDock(mode){
+  const flaggedCount=mode.focusRows.length;
+  $("wb-tally-num").textContent=flaggedCount;
+  $("wb-tally-text").textContent=`highlighted sample ${flaggedCount===1?"row":"rows"} · ${mode.label}`;
+  const chips=$("wb-dock-chips");
+  chips.innerHTML=mode.focusRows.map(rn=>{
+    const r=WB_ROWS.find(x=>x.row===rn);
+    return `<button type="button" class="fg-dock-chip" data-dock-row="${rn}">#${rn} ${esc(r.status)}</button>`;
+  }).join("");
+  chips.querySelectorAll("button[data-dock-row]").forEach(btn=>{
+    btn.onclick=()=>{
+      const rn=+btn.dataset.dockRow;
+      wbHoverRow=(wbHoverRow===rn?null:rn);
+      updateRowHighlight(mode);
+      chips.querySelectorAll("button").forEach(c=>c.classList.toggle("active",+c.dataset.dockRow===wbHoverRow));
+    };
+  });
+}
+
+(function initShell(){
+  renderPicker();
+  selectWorkbenchMode("overview",false);
+
+  const board=$("wb-board");
+  let raf=0,lx=24,ly=16;
+  if(board && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    board.addEventListener("pointermove",e=>{
+      if(e.pointerType!=="mouse")return;
+      const rect=board.getBoundingClientRect();
+      lx=((e.clientX-rect.left)/Math.max(1,rect.width))*100;
+      ly=((e.clientY-rect.top)/Math.max(1,rect.height))*100;
+      if(!raf){
+        raf=requestAnimationFrame(()=>{raf=0;board.style.setProperty("--lx",lx.toFixed(1));board.style.setProperty("--ly",ly.toFixed(1));});
+      }
+    });
+  }
+  window.addEventListener("resize",()=>{
+    const mode=WB_MODES.find(m=>m.id===wbMode)||WB_MODES[0];
+    drawWorkbenchArcs(mode);
+  });
+
+  const nav=$("topbar");
+  const onScroll=()=>nav.setAttribute("data-scrolled",window.scrollY>12?"true":"false");
+  onScroll();
+  window.addEventListener("scroll",onScroll,{passive:true});
+
+  const menuBtn=$("nav-menu-btn"),drawer=$("mobile-menu");
+  menuBtn.onclick=()=>{
+    const open=drawer.classList.toggle("hidden")===false;
+    menuBtn.setAttribute("aria-expanded",String(open));
+    menuBtn.setAttribute("aria-label",open?"Close menu":"Open menu");
+  };
+  drawer.querySelectorAll("a").forEach(a=>a.onclick=()=>{
+    drawer.classList.add("hidden");
+    menuBtn.setAttribute("aria-expanded","false");
+  });
+  window.addEventListener("keydown",e=>{
+    if(e.key==="Escape" && !drawer.classList.contains("hidden")){
+      drawer.classList.add("hidden");
+      menuBtn.setAttribute("aria-expanded","false");
+      menuBtn.focus();
+    }
+  });
+
+  const focusUpload=e=>{
+    const panel=$("up");
+    panel.classList.add("is-highlighted");
+    setTimeout(()=>panel.classList.remove("is-highlighted"),1600);
+    setTimeout(()=>$("file").focus({preventScroll:true}),380);
+  };
+  ["nav-upload-btn","hero-analyze-cta","dock-analyze-btn","final-upload-cta"].forEach(btnId=>{
+    const el=$(btnId);
+    if(el)el.addEventListener("click",focusUpload);
+  });
+  $("toggle-overview").onclick=()=>{
+    const showing=document.body.classList.toggle("show-overview");
+    $("toggle-overview").textContent=showing?"Hide Overview":"Show Overview";
+  };
+})();
+
+/* ---------- Existing Mr.clean Dataset Workflow & Contract (Preserved) ---------- */
+function clearResults(){
+  leakageRequest++;historyRequest++;applyRequest++;rowRevisions={};pendingApply=null;
+  $("apply").disabled=false;$("bulk").disabled=false;
+  ["dash","rev","exp","more"].forEach(x=>$(x).classList.add("hidden"));
+  document.body.classList.remove("is-analyzed","show-overview");
+  $("toggle-overview").textContent="Show Overview";
+  $("links").innerHTML="";$("q").value="";
+  ["upmsg","bulkmsg","amsg","imsg","lmsg","cmsg"].forEach(x=>say(x,""));
+  lines=[];byRow={};splits={};decisions={};view=[];page=0;tab="review";
+}
+let columns=[],columnRequest=0,readingColumns=false;
+let leakageRequest=0,rowRevisions={},decisionRevision=0,historyRequest=0,pendingApply=null,applyRequest=0;
+$("testname").oninput=()=>{leakageRequest++;$("bulk").disabled=false};
+function selectionReady(){return columns.includes($("text").value)&&columns.includes($("label").value)}
+function setBusy(value){busy=value;$("go").disabled=value||readingColumns||!selectionReady();$("open").disabled=value;$("file").disabled=value}
+["text","label","split"].forEach(name=>$(name).onchange=()=>setBusy(busy));
+$("file").onchange=async()=>{
+const request=++columnRequest,f=$("file").files[0];columns=[];readingColumns=!!f;
+["text","label","split"].forEach(name=>{$(name).innerHTML='<option value="">'+(name==="split"?"Not selected":"Select "+name+" column")+'</option>';$(name).disabled=true});
+setBusy(busy);if(!f)return;say("upmsg","Reading dataset columns.");
+try{const fd=new FormData();fd.append("file",f);const data=await(await api("/datasets/columns",{method:"POST",body:fd})).json();
+if(request!==columnRequest)return;columns=data.columns;
+["text","label","split"].forEach(name=>{$(name).innerHTML+=columns.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("");$(name).disabled=false});
+say("upmsg","Select text and label columns, then analyse.");}
+catch(e){if(request===columnRequest)say("upmsg",e.message,1)}
+finally{if(request===columnRequest){readingColumns=false;setBusy(busy)}}};
 function parseCSV(t){const out=[];let r=[],f="",q=false;
 for(let i=0;i<t.length;i++){const c=t[i];
 if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
@@ -99,7 +1391,7 @@ const kind=i=>i.startsWith("train-test")?"leak":i.startsWith("exact")?"dup":i.in
 const TABS=[["review","Needs review"],["leak","Leakage"],["dup","Duplicates"],["conf","Label conflicts"],["sim","Similar"],["miss","Missing"],["fmt","Formatting"]];
 function say(el,t,err){$(el).textContent=t;$(el).className="msg"+(err?" err":"")}
 async function api(path,opt){const r=await fetch(path,opt);if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail||m}catch(e){}throw new Error(m)}return r}
-$("go").onclick=async()=>{if(busy)return;const f=$("file").files[0];if(!f)return say("upmsg","Choose a file first.",1);
+$("go").onclick=async()=>{if(busy||readingColumns)return;if(!selectionReady())return say("upmsg","Select valid text and label columns before starting analysis.",1);const f=$("file").files[0];if(!f)return say("upmsg","Choose a file first.",1);
 const fd=new FormData();fd.append("file",f);
 const qs=new URLSearchParams({text:$("text").value,label:$("label").value,split:$("split").value,minhash:$("minhash").checked,semantic:$("semantic").checked});
 clearResults();id="";setBusy(true);try{say("upmsg","Uploading…");const r=await api("/datasets?"+qs,{method:"POST",body:fd});id=(await r.json()).id;await wait()}
@@ -115,7 +1407,17 @@ const rows=parseCSV(txt);lines=rows.slice(1).filter(r=>r.length>=5).map(r=>({row
 byRow={};lines.forEach(l=>{byRow[l.row]??=l});
 splits=await (await api(`/datasets/${id}/splits`)).json();
 try{decisions=JSON.parse(localStorage.getItem("mrclean-"+id)||"{}")}catch(e){decisions={}}
+await showExportHistory();
+document.body.classList.add("is-analyzed");
 ["dash","rev","exp","more"].forEach(x=>$(x).classList.remove("hidden"));tab="review";page=0;draw()}
+function exportLinks(datasetId,exportId){return ["cleaned_dataset.csv","audit_log.json"].map(name=>'<a class="dl" href="/datasets/'+datasetId+(exportId?'/exports/'+exportId+'/':'/files/')+name+'">'+name+'</a>').join("")}
+async function showExportHistory(datasetId=id){
+const request=++historyRequest;
+const history=await(await api("/datasets/"+datasetId+"/exports")).json();
+if(id!==datasetId||request!==historyRequest)return;
+const latest=history[history.length-1];
+const current=latest?exportLinks(datasetId,latest.export_id):"";
+$("links").innerHTML=current+history.filter(entry=>entry.export_id).map(entry=>'<div class="rel">'+esc(entry.applied_at)+' <a href="/datasets/'+datasetId+'/exports/'+entry.export_id+'/cleaned_dataset.csv">CSV</a> <a href="/datasets/'+datasetId+'/exports/'+entry.export_id+'/audit_log.json">Audit JSON</a></div>').join("");}
 function tools(){$("orig").href=`/datasets/${id}/files/original_dataset.csv`;
 const t=()=>encodeURIComponent($("testname").value);
 $("lf").onclick=async()=>{if($("lf").disabled)return;const datasetId=id;const button=$("lf");button.disabled=true;say("lmsg","Preparing leak-free dataset…");try{const r=await api(`/datasets/${datasetId}/leak_free_dataset.csv?test=`+t());
@@ -129,7 +1431,7 @@ function dash(h){const p=x=>x?`${x.rows} rows (${x.percent}%)`:"not checked";
 $("stats").innerHTML=[["Records",h.total_records,""],["Exact duplicates",p(h.exact_duplicates),"warm"],["Similar candidates",p(h.similar_candidates),"warm"],
 ["Possible leakage",p(h.possible_leakage),h.possible_leakage&&h.possible_leakage.rows?"hot":""],["Label conflicts",p(h.label_conflicts),"hot"],["Missing cells",h.missing_cells,""]]
 .map(([a,b,c])=>`<div class="stat ${c}"><b>${esc(b)}</b><span>${a}</span></div>`).join("");
-const mx=Math.max(...Object.values(h.class_balance).map(v=>v.count));
+const mx=Math.max(1,...Object.values(h.class_balance).map(v=>v.count));
 $("bars").innerHTML="<b>Label balance</b>"+Object.entries(h.class_balance).map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${100*v.count/mx}%"></i><span>${v.count} (${v.percent}%)</span></div>`).join("")
 +"<br><b>Script mix</b> "+Object.entries(h.script_distribution).map(([k,v])=>`${esc(k)}: ${v}`).join(", ");
 $("acts").innerHTML=h.recommended_actions.map(a=>`<li>${esc(a)}</li>`).join("")}
@@ -149,19 +1451,32 @@ document.querySelectorAll("select[data-r]").forEach(s=>s.onchange=()=>{set(s.dat
 document.querySelectorAll("button[data-x]").forEach(b=>b.onclick=async()=>{const o=b.nextElementSibling;o.textContent="Asking…";
 try{const r=await api(`/datasets/${id}/rows/${b.dataset.x}/explain?`+new URLSearchParams({issue:b.dataset.i}),{method:"POST"});o.textContent=(await r.json()).explanation}catch(e){o.textContent=e.message}});
 document.querySelectorAll("input[data-l]").forEach(i=>i.onchange=()=>set(i.dataset.l,"relabel",i.value));count()}
-function set(row,action,label){if(action)decisions[row]={action,label};else delete decisions[row];
+function set(row,action,label){rowRevisions[row]=++decisionRevision;if(action)decisions[row]={action,label};else delete decisions[row];
 try{localStorage.setItem("mrclean-"+id,JSON.stringify(decisions))}catch(e){}count()}
 function count(){$("decn").textContent=Object.keys(decisions).length+" rows decided"}
 $("q").oninput=()=>{page=0;draw()};$("prev").onclick=()=>{page--;draw()};$("next").onclick=()=>{page++;draw()};
-$("bulk").onclick=()=>{const t=$("testname").value.trim().toLowerCase();let n=0;
-lines.filter(l=>l.kind=="leak"&&(splits[l.row]||"").trim().toLowerCase()!=t).forEach(l=>{if(!decisions[l.row]){decisions[l.row]={action:"remove",label:""};n++}});
-set("0","");say("bulkmsg",n+" train-side rows marked remove. Check them before applying.");draw()};
-$("apply").onclick=async()=>{if($("apply").disabled)return;const datasetId=id,button=$("apply");const rows=Object.entries(decisions).filter(([r])=>byRow[r]);if(!rows.length)return say("amsg","Choose an action for at least one row.",1);button.disabled=true;
+$("bulk").onclick=async()=>{const datasetId=id,button=$("bulk"),request=++leakageRequest,test=$("testname").value,revisions={...rowRevisions};button.disabled=true;
+const current=()=>id===datasetId&&request===leakageRequest&&$("testname").value===test;
+try{const selected=await(await api("/datasets/"+datasetId+"/leakage-removals?"+new URLSearchParams({test}))).json();
+if(!current())return;let n=0;selected.rows.forEach(row=>{if(byRow[row]&&!decisions[row]&&rowRevisions[row]===revisions[row]){decisions[row]={action:"remove",label:""};n++}});
+try{localStorage.setItem("mrclean-"+id,JSON.stringify(decisions))}catch(e){}
+say("bulkmsg",n+" confirmed duplicate train/training rows marked remove. Test, validation, development, unknown splits and newer decisions are preserved.");count();draw()}
+catch(e){if(current())say("bulkmsg",e.message,1)}finally{if(request===leakageRequest)button.disabled=false}};
+$("apply").onclick=async()=>{if($("apply").disabled)return;const datasetId=id,button=$("apply"),request=++applyRequest;const rows=Object.entries(decisions).filter(([r])=>byRow[r]);button.disabled=true;
+const current=()=>id===datasetId&&request===applyRequest;
 const head="row,issue,related_rows,text,label,action,new_label";
 const body=rows.map(([r,d])=>{const l=byRow[r];return [r,l.issue,l.rel.join(" "),l.text,l.label,d.action,d.label].map(quote).join(",")});
+const signature=datasetId+JSON.stringify(rows);if(!pendingApply||pendingApply.signature!==signature){let saved=null;try{saved=JSON.parse(localStorage.getItem("mrclean-export-retry-"+datasetId)||"null")}catch(e){}pendingApply=saved&&saved.signature===signature&&typeof saved.id==="string"&&saved.id?saved:{signature,id:crypto.randomUUID()}};
+try{localStorage.setItem("mrclean-export-retry-"+datasetId,JSON.stringify(pendingApply))}catch(e){}
+const retryId=pendingApply.id;
 const fd=new FormData();fd.append("file",new Blob([[head,...body].join("\r\n")+"\r\n"],{type:"text/csv"}),"decisions.csv");
-try{await api(`/datasets/${datasetId}/decisions`,{method:"POST",body:fd});if(id===datasetId){say("amsg",rows.length+" decisions applied. Your original file is unchanged.");
-$("links").innerHTML=["cleaned_dataset.csv","audit_log.json","issues_report.csv","quality_report.pdf"].map(n=>`<a class="dl" href="/datasets/${datasetId}/files/${n}">${n}</a>`).join("")}}catch(e){if(id===datasetId)say("amsg",e.message,1)}finally{button.disabled=false}};
+try{const result=await(await api(`/datasets/${datasetId}/decisions`,{method:"POST",body:fd,headers:{"Idempotency-Key":retryId}})).json();
+if(!current())return;
+if(pendingApply&&pendingApply.id===retryId)pendingApply=null;try{const saved=JSON.parse(localStorage.getItem("mrclean-export-retry-"+datasetId)||"null");if(saved&&saved.id===retryId)localStorage.removeItem("mrclean-export-retry-"+datasetId)}catch(e){}if(current()){say("amsg",(result.replayed?"Previously committed export recovered.":rows.length+" decisions applied.")+" Your original file is unchanged. "+(result.warnings||[]).join(" "));
+$("links").innerHTML=exportLinks(datasetId,result.export_id);
+try{await showExportHistory(datasetId)}catch(e){if(current())say("amsg","Export succeeded; history refresh is unavailable. "+(result.warnings||[]).join(" "))}}}
+catch(e){if(current())say("amsg",e.message+" Retry unchanged decisions to recover the same export.",1)}finally{if(current())button.disabled=false}};
+
 </script>
 </body>
 </html>

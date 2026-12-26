@@ -25,7 +25,6 @@ datasets = Table("datasets", meta, Column("id", String(32), primary_key=True),
                  Column("status", String(16)), Column("error", Text),
                  Column("settings", JSON), Column("report", JSON))
 meta.create_all(engine)
-metadata.create_all()
 
 
 def add(**values):
@@ -41,4 +40,13 @@ def change(dataset_id, **values):
 def get(dataset_id):
     with engine.connect() as c:
         row = c.execute(select(datasets).where(datasets.c.id == dataset_id)).mappings().first()
+    return dict(row) if row else None
+
+
+def get_status(dataset_id):
+    # Polling must not retrieve and deserialize the completed analysis payload.
+    with engine.connect() as c:
+        row = c.execute(select(datasets.c.status, datasets.c.error,
+                               datasets.c.report["progress"].label("progress"))
+                        .where(datasets.c.id == dataset_id)).mappings().first()
     return dict(row) if row else None

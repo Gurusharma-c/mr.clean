@@ -1,0 +1,183 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mr.clean analysis lifecycle regression</title>
+<pre id="test-results">RUNNING</pre>
+<div id="root"></div>
+<script>
+const sendError = window.fetch.bind(window);
+window.addEventListener("error", (event) => {
+  sendError("/__analysis_results", { method: "POST", body: JSON.stringify({ passed: 0, failed: 1,
+    results: [{ passed: false, name: "browser runtime", error: event.message }] }) });
+});
+</script>
+<script type="module">
+import React, { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "/src/App.tsx";
+
+// Real mounted React App, API service, CSV parser and dashboard components.
+// HTTP responses are fixtures; this does not test the backend or its algorithms.
+const nativeTimeout = window.setTimeout.bind(window);
+const nativeFetch = window.fetch.bind(window);
+window.setTimeout = (fn, ms, ...args) => nativeTimeout(fn, [1500, 3000].includes(ms) ? 5 : ms === 30000 ? 100 : ms, ...args);
+const sleep = (ms = 5) => new Promise((r) => nativeTimeout(r, ms));
+const assert = (value, message) => { if (!value) throw new Error(message); };
+const results = [], requests = [], pendingStatuses = [];
+const id = "1234567890abcdef1234567890abcdef";
+let mode = "normal", statuses = [], root, cancelled = 0;
+const health = {
+  total_records: 597, exact_duplicates: { rows: 23, percent: 3.85 },
+  similar_candidates: { rows: 2, percent: 0.34 }, missing_cells: 1,
+  label_conflicts: { rows: 0, percent: 0 }, possible_leakage: null,
+  class_balance: { positive: { count: 597, percent: 100 } },
+  script_distribution: { Tamil: 1, Latin: 596 }, recommended_actions: [],
+};
+const analysis = {
+  total_records: 597, exact_duplicates: [Array.from({ length: 23 }, (_, i) => i + 1)], label_conflicts: [],
+  missing_values: [[24, "text"]], formatting_issues: [], class_balance: health.class_balance,
+  similar_pairs: [{ rows: [25, 26], type: "transliteration", score: 0.94 }],
+  semantic_pairs: [], similar_groups: [[25, 26]], group_label_conflicts: [],
+  leakage: "not evaluated", similarity_stats: { unique_texts: 574, comparisons: 12, all_pairs: 164451 },
+};
+const csv = 'row,issue,related_rows,text,label,action,new_label\n'
+  + analysis.exact_duplicates[0].map((row, _, group) =>
+    `${row},exact duplicate,${group.filter((other) => other !== row).join(" ")},வணக்கம்,positive,,\n`).join("")
+  + '24,missing value: text,,,positive,,\n25,similar group,26,vanakkam,positive,,\n'
+  + '26,similar group,25,hello,positive,,\n';
+window.fetch = async (input, init = {}) => {
+  const path = String(input); requests.push({ path, init });
+  if (path === "/datasets/columns") return mode === "columns-error"
+    ? Response.json({ detail: "Column inspection unavailable" }, { status: 503 })
+    : Response.json({ columns: ["text", "label"] });
+  if (path.startsWith("/datasets?")) {
+    assert(init.method === "POST" && init.body.get("file").name === "sample.csv", "actual upload form");
+    return Response.json({ id, status: "queued" }, { status: 202 });
+  }
+  if (path.endsWith("/status")) {
+    assert(JSON.parse(sessionStorage.getItem("mrclean-active-dataset")).id === id, "ID saved before polling");
+    if (mode === "pending") return new Promise((resolve) => {
+      pendingStatuses.push(resolve);
+      init.signal.addEventListener("abort", () => { cancelled++; }, { once: true });
+    }); // Deliberately ignore abort to verify stale-result guards too.
+    if (mode === "status-error") return Response.json({ detail: "Status unavailable" }, { status: 503 });
+    return Response.json({ status: mode === "failed" ? "failed" : statuses.shift() || "done", error: mode === "failed" ? "Malformed input" : null });
+  }
+  if (path.endsWith("/health")) return Response.json(health);
+  if (path.endsWith("/analysis")) {
+    if (mode === "result-error") return Response.json({ detail: "Analysis unavailable" }, { status: 503 });
+    if (mode === "slow-body") return new Response(new ReadableStream({
+      start(controller) { init.signal.addEventListener("abort", () => controller.error(init.signal.reason), { once: true }); },
+    }));
+    return Response.json(analysis);
+  }
+  if (path.endsWith("/splits")) return Response.json({});
+  if (path.endsWith("/issues_report.csv")) return new Response(csv);
+  if (path.endsWith("/exports")) return Response.json([]);
+  throw new Error("Unexpected request: " + path);
+};
+async function until(predicate, message) {
+  const started = performance.now();
+  while (performance.now() - started < 3000) { if (predicate()) return; await sleep(); }
+  throw new Error(message + ": " + document.querySelector("#root").textContent.slice(-1500));
+}
+const text = () => document.querySelector("#root").textContent;
+const button = (label) => [...document.querySelectorAll("#root button")].find((b) => b.textContent.trim() === label);
+function change(element, value) {
+  const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+}
+async function mount() {
+  history.replaceState(null, "", location.pathname + "#workspace");
+  root = createRoot(document.querySelector("#root"));
+  root.render(React.createElement(StrictMode, null, React.createElement(App)));
+  await until(() => document.querySelector('input[type="file"]'), "workspace did not mount");
+}
+async function unmount() { root.unmount(); await sleep(); }
+async function run(name, fn) {
+  await nativeFetch("/__analysis_progress", { method: "POST", body: "START " + name });
+  try { await fn(); results.push({ name, passed: true }); }
+  catch (error) { results.push({ name, passed: false, error: error.stack }); }
+  await nativeFetch("/__analysis_progress", { method: "POST", body: JSON.stringify(results.at(-1)) });
+}
+function saveId() { sessionStorage.setItem("mrclean-active-dataset", JSON.stringify({ id })); }
+
+await run("upload -> queued -> running -> done renders API data and issue records", async () => {
+  sessionStorage.clear(); localStorage.clear(); statuses = ["queued", "running", "done"];
+  await mount();
+  const file = document.querySelector('input[type="file"]');
+  Object.defineProperty(file, "files", { configurable: true, value: [new File(["text,label\nவணக்கம்,positive"], "sample.csv")] });
+  file.dispatchEvent(new Event("change", { bubbles: true }));
+  await until(() => document.querySelectorAll("select")[0].options.length === 3, "columns missing");
+  change(document.querySelectorAll("select")[0], "text");
+  change(document.querySelectorAll("select")[1], "label");
+  await until(() => !button("Analyze Dataset").disabled, "analyze disabled");
+  button("Analyze Dataset").click();
+  await until(() => text().includes("Analysis complete."), "analysis did not complete");
+  const summary = document.querySelector('[aria-label="Dataset health summary"]').textContent;
+  for (const value of ["597", "23", "3.85%", "0.34%", "Missing cells"])
+    assert(summary.includes(value), "missing API metric " + value);
+  assert(!text().includes("Working..."), "busy not cleared");
+  assert(requests.filter((r) => r.path.endsWith("/status")).length === 3, "status progression not exercised");
+  // Select the actual issue card, verifying loaded CSV records reach the UI.
+  document.querySelector('[aria-label="Switch to grid layout"]').click();
+  await sleep();
+  const card = [...document.querySelectorAll('[role="button"]')].find((b) => /Duplicates/.test(b.textContent));
+  assert(card, "duplicate card missing"); card.click();
+  await until(() => text().includes("வணக்கம்"), "CSV issue text not rendered");
+});
+await run("welcome/workspace hash navigation preserves the completed dataset", async () => {
+  location.hash = "";
+  await until(() => !document.querySelector('input[type="file"]'), "welcome navigation failed");
+  location.hash = "workspace";
+  await until(() => text().includes("Analysis complete.") && text().includes(id), "dataset lost after navigation");
+});
+await run("actual React unmount and remount restores dataset identity", async () => {
+  await unmount(); await mount();
+  await until(() => text().includes("Analysis complete."), "saved dataset not restored");
+  assert(document.querySelector('input[aria-label="Open earlier dataset by ID"]').value === id, "Open lost ID");
+});
+for (const [failureMode, expected, queue] of [
+  ["failed", "Malformed input", ["failed"]],
+  ["status-error", "Status unavailable", []],
+  ["result-error", "Analysis unavailable", []],
+  ["slow-body", "Request timed out", []],
+]) await run(failureMode + " is visible, releases controls and preserves retry identity", async () => {
+  await unmount(); mode = failureMode; statuses = [...queue]; saveId(); await mount();
+  await until(() => text().includes(expected), "error hidden");
+  assert(!text().includes("Working..."), "error left controls busy");
+  assert(!button("Open").disabled, "retry disabled");
+  assert(JSON.parse(sessionStorage.getItem("mrclean-active-dataset")).id === id, "retry identity lost");
+});
+await run("pending request cleanup and StrictMode replay cannot replace restored results", async () => {
+  await unmount(); mode = "pending"; saveId(); await mount();
+  await until(() => pendingStatuses.length >= 2, "StrictMode replay missing");
+  await unmount(); mode = "normal"; await mount();
+  await until(() => text().includes("Analysis complete."), "remount did not finish");
+  for (const resolve of pendingStatuses) resolve(Response.json({ status: "failed", error: "STALE ERROR" }));
+  await sleep(30);
+  assert(cancelled >= 2, "unmount did not propagate abort");
+  assert(text().includes("Analysis complete.") && !text().includes("STALE ERROR"), "stale request replaced results");
+  await unmount();
+});
+await run("column inspection can retry the same selected file after a connection failure", async () => {
+  sessionStorage.removeItem("mrclean-active-dataset"); mode = "columns-error";
+  await mount();
+  const input = document.querySelector('input[type="file"]');
+  Object.defineProperty(input, "files", { configurable: true, value: [new File(["text,label\nhello,pos"], "same.csv")] });
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await until(() => text().includes("Column inspection unavailable"), "inspection error hidden");
+  assert(button("Retry"), "missing inspection retry");
+  mode = "normal"; button("Retry").click();
+  await until(() => text().includes("Columns loaded.") && document.querySelectorAll("select")[0].options.length === 3, "same-file retry did not restore headers");
+  assert(input.files[0].name === "same.csv", "retry lost the original file");
+  await unmount();
+});
+
+const report = {
+  passed: results.filter((r) => r.passed).length, failed: results.filter((r) => !r.passed).length, results,
+};
+document.querySelector("#test-results").textContent = JSON.stringify(report);
+await nativeFetch("/__analysis_results", { method: "POST", body: JSON.stringify(report) });
+</script>
